@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { Lock, AlertCircle, ArrowRight, Sparkles, Shield, Mail, Zap, RefreshCw } from 'lucide-react';
+import { Lock, AlertCircle, ArrowRight, Sparkles, Shield, Mail, Zap, RefreshCw, Clock } from 'lucide-react';
 
 export interface AuthUserInfo {
   email: string;
@@ -12,6 +12,7 @@ export interface AuthUserInfo {
 
 export interface AuthScreenProps {
   onSignInSuccess: (authData: { token: string; userInfo: AuthUserInfo }) => void;
+  sessionNotice?: string | null;
 }
 
 declare global {
@@ -20,15 +21,16 @@ declare global {
   }
 }
 
-export const AuthScreen: React.FC<AuthScreenProps> = ({ onSignInSuccess }) => {
+export const AuthScreen: React.FC<AuthScreenProps> = ({ onSignInSuccess, sessionNotice }) => {
   const [isLoading, setIsLoading] = useState(false);
   const [loadingMessage, setLoadingMessage] = useState('Connecting to Google...');
   const [error, setError] = useState<string | null>(null);
 
   // Fallback to client ID configured in extension/env
-  const googleClientId =
+  const googleClientId = (
     process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID ||
-    '325231381568-gfroom11992oc6047bj3tt11msk3rhpq.apps.googleusercontent.com';
+    '325231381568-gfroom11992oc6047bj3tt11msk3rhpq.apps.googleusercontent.com'
+  ).trim();
 
   const handleGoogleSignIn = () => {
     setError(null);
@@ -201,6 +203,14 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onSignInSuccess }) => {
         </p>
 
         
+        {/* Session expiry notice banner (e.g. 24-hour post-close auto-logout) */}
+        {sessionNotice && !error && (
+          <div className="w-full mb-4 p-3 rounded-xl bg-amber-500/10 border border-amber-500/25 text-amber-200 text-xs flex items-start gap-2 text-left animate-in fade-in">
+            <Clock size={15} className="shrink-0 mt-0.5 text-amber-400" />
+            <div className="flex-1 leading-relaxed">{sessionNotice}</div>
+          </div>
+        )}
+
         {/* Error message banner */}
         {error && (
           <div className="w-full mb-4 p-3 rounded-xl bg-rose-500/10 border border-rose-500/25 text-rose-300 text-xs flex items-start gap-2 text-left animate-in fade-in">

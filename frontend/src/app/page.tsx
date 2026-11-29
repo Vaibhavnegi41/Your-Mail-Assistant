@@ -26,6 +26,15 @@ import {
   setAuthToken,
   getAuthToken
 } from '@/lib/api';
+import {
+  SESSION_STORAGE_KEYS,
+  clearWebSession,
+  isSessionExpired,
+  markSessionActive,
+  markSessionClosed,
+  restoreWebSession,
+  saveWebSession
+} from '@/lib/session';
 import { AuthScreen, AuthUserInfo } from '@/components/AuthScreen';
 import {
   Sparkles,
@@ -101,6 +110,7 @@ export default function Home() {
   const [isProfileOpen, setIsProfileOpen] = useState(false);
   const [isIframe, setIsIframe] = useState(false);
   const [isSessionChecked, setIsSessionChecked] = useState(false);
+  const [authNotice, setAuthNotice] = useState<string | null>(null);
   const profileContainerRef = useRef<HTMLDivElement>(null);
 
   // Live Generating Status Messages
@@ -152,8 +162,11 @@ export default function Home() {
     } catch { }
   }, []);
 
-  // Listen for extension auth profile & handle outside click / Escape
+  // Listen for extension auth profile, restore/validate web session & handle outside click / Escape
   useEffect(() => {
+    const insideIframe = typeof window !== 'undefined' && window.self !== window.top;
+    setIsIframe(insideIframe);
+
     const handleMessage = (event: MessageEvent) => {
       if (event.data?.type === 'EXTENSION_AUTH_TOKEN' && event.data.userInfo) {
         setUserProfile(event.data.userInfo);
@@ -161,22 +174,31 @@ export default function Home() {
           setAuthToken(event.data.token);
         }
         try {
-          localStorage.setItem('user_profile_cache', JSON.stringify(event.data.userInfo));
+          localStorage.setItem(SESSION_STORAGE_KEYS.PROFILE, JSON.stringify(event.data.userInfo));
         } catch {}
       }
     };
     window.addEventListener('message', handleMessage);
 
-    try {
-      const cached = localStorage.getItem('user_profile_cache');
-      const cachedToken = localStorage.getItem('auth_token_cache');
-      if (cached) {
-        setUserProfile(JSON.parse(cached));
+    if (insideIframe) {
+      try {
+        const cached = localStorage.getItem(SESSION_STORAGE_KEYS.PROFILE);
+        const cachedToken = localStorage.getItem(SESSION_STORAGE_KEYS.TOKEN);
+        if (cached) setUserProfile(JSON.parse(cached));
+        if (cachedToken) setAuthToken(cachedToken);
+      } catch {}
+    } else {
+      const restored = restoreWebSession();
+      if (restored.status === 'valid') {
+        setUserProfile(restored.userInfo);
+        setAuthNotice(null);
+      } else if (restored.status === 'expired') {
+        setUserProfile(null);
+        setAuthNotice(restored.reason);
+      } else {
+        setUserProfile(null);
       }
-      if (cachedToken) {
-        setAuthToken(cachedToken);
-      }
-    } catch {}
+    }
 
     setIsSessionChecked(true);
 
@@ -203,23 +225,80 @@ export default function Home() {
     };
   }, []);
 
+  // Track standalone website close/removal & enforce 24-hour post-close session expiry
+  useEffect(() => {
+    if (isIframe || !userProfile) return;
+
+    const expireSessionIfNeeded = (): boolean => {
+      if (isSessionExpired()) {
+        clearWebSession();
+        setIsProfileOpen(false);
+        setUserProfile(null);
+        setAuthNotice('Your session expired 24 hours after closing the website. Please sign in again with Google.');
+        return true;
+      }
+      return false;
+    };
+
+    if (expireSessionIfNeeded()) return;
+    markSessionActive();
+
+    const handlePageUnload = () => {
+      markSessionClosed();
+    };
+
+    const handleVisibilityOrResume = () => {
+      if (expireSessionIfNeeded()) return;
+      if (document.visibilityState === 'visible') {
+        markSessionActive();
+      }
+    };
+
+    const handleStorageSync = (event: StorageEvent) => {
+      if (
+        (event.key === SESSION_STORAGE_KEYS.PROFILE || event.key === SESSION_STORAGE_KEYS.TOKEN) &&
+        !event.newValue
+      ) {
+        setAuthToken(null);
+        setIsProfileOpen(false);
+        setUserProfile(null);
+      }
+    };
+
+    window.addEventListener('pagehide', handlePageUnload);
+    window.addEventListener('beforeunload', handlePageUnload);
+    window.addEventListener('pageshow', handleVisibilityOrResume);
+    window.addEventListener('storage', handleStorageSync);
+    document.addEventListener('visibilitychange', handleVisibilityOrResume);
+
+    // Heartbeat keeps active open tabs alive and detects >24h sleep/hibernation immediately
+    const heartbeatTimer = window.setInterval(() => {
+      if (!expireSessionIfNeeded() && document.visibilityState === 'visible') {
+        markSessionActive();
+      }
+    }, 30_000);
+
+    return () => {
+      window.removeEventListener('pagehide', handlePageUnload);
+      window.removeEventListener('beforeunload', handlePageUnload);
+      window.removeEventListener('pageshow', handleVisibilityOrResume);
+      window.removeEventListener('storage', handleStorageSync);
+      document.removeEventListener('visibilitychange', handleVisibilityOrResume);
+      window.clearInterval(heartbeatTimer);
+    };
+  }, [isIframe, userProfile]);
+
   const handleWebSignInSuccess = ({ token, userInfo }: { token: string; userInfo: AuthUserInfo }) => {
+    setAuthNotice(null);
+    saveWebSession(token, userInfo);
     setUserProfile(userInfo);
-    setAuthToken(token);
-    try {
-      localStorage.setItem('user_profile_cache', JSON.stringify(userInfo));
-      localStorage.setItem('auth_token_cache', token);
-    } catch {}
   };
 
   const handleSignOut = () => {
     setIsProfileOpen(false);
+    setAuthNotice(null);
+    clearWebSession();
     setUserProfile(null);
-    setAuthToken(null);
-    try {
-      localStorage.removeItem('user_profile_cache');
-      localStorage.removeItem('auth_token_cache');
-    } catch {}
     if (typeof window !== 'undefined' && window.parent) {
       window.parent.postMessage({ type: 'SIGN_OUT' }, '*');
     }
@@ -538,7 +617,7 @@ export default function Home() {
   // ── Web Authentication Screen Gate ──────────────────────────────
   // If standalone website (not in Chrome Extension iframe) and not signed in:
   if (!isIframe && isSessionChecked && !userProfile) {
-    return <AuthScreen onSignInSuccess={handleWebSignInSuccess} />;
+    return <AuthScreen onSignInSuccess={handleWebSignInSuccess} sessionNotice={authNotice} />;
   }
 
   // Brief loader while checking cached session for standalone website
