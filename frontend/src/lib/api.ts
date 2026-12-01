@@ -1,4 +1,4 @@
-import { ReviewDraft, EmailStatusResponse } from './types';
+import { ReviewDraft, EmailStatusResponse, EmailAttachmentMeta } from './types';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://127.0.0.1:8000';
 
@@ -101,16 +101,31 @@ export async function approveEmail(
   workflowId: string,
   subject: string,
   body: string,
-  recipient?: string
-): Promise<{ workflow_id: string; status: string; gmail_message_id?: string }> {
+  recipient?: string,
+  attachments?: File[]
+): Promise<{
+  workflow_id: string;
+  status: string;
+  gmail_message_id?: string;
+  attachments?: EmailAttachmentMeta[];
+}> {
+  const formData = new FormData();
+  formData.append('subject', subject);
+  formData.append('body', body);
+  if (recipient) {
+    formData.append('recipient', recipient);
+  }
+  for (const file of attachments ?? []) {
+    formData.append('files', file);
+  }
+
   const response = await fetch(`${API_URL}/emails/${workflowId}/approve`, {
     method: 'POST',
     credentials: 'include',
     headers: {
-      'Content-Type': 'application/json',
       ...authHeaders(),
     },
-    body: JSON.stringify({ subject, body, recipient }),
+    body: formData,
   });
 
   if (!response.ok) {

@@ -16,7 +16,10 @@ import {
   EmailFormData,
   ReviewDraft,
   WorkflowStatus,
-  EmailRecord
+  EmailRecord,
+  EmailAttachmentMeta,
+  MAX_TOTAL_ATTACHMENT_BYTES,
+  formatFileSize
 } from '@/lib/types';
 import {
   generateEmail,
@@ -79,6 +82,9 @@ export default function Home() {
   const [context, setContext] = useState('');
   const [file, setFile] = useState<File | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [attachments, setAttachments] = useState<File[]>([]);
+  const attachmentInputRef = useRef<HTMLInputElement | null>(null);
+  const [isDragOverAttachments, setIsDragOverAttachments] = useState(false);
   const lastGeneratedSubjectRef = React.useRef<string>('');
 
   // Records & History
@@ -96,6 +102,7 @@ export default function Home() {
     recipient: string;
     subject: string;
     gmailMessageId?: string;
+    attachments?: EmailAttachmentMeta[];
   }>({ recipient: '', subject: '' });
 
   // Clipboard
@@ -327,6 +334,51 @@ export default function Home() {
   };
 
   // ------------------------------------------------------------------
+  // Email Attachment Helpers (Device files sent after approval)
+  // ------------------------------------------------------------------
+  const isSameFile = (a: File, b: File) =>
+    a.name === b.name && a.size === b.size && a.lastModified === b.lastModified;
+
+  const addAttachmentFiles = (incoming: FileList | File[]) => {
+    const newFiles = Array.from(incoming || []);
+    if (newFiles.length === 0) return;
+
+    const merged = [...attachments];
+    for (const candidate of newFiles) {
+      if (!merged.some((existing) => isSameFile(existing, candidate))) {
+        merged.push(candidate);
+      }
+    }
+
+    const combinedBytes = merged.reduce((sum, item) => sum + item.size, 0);
+    if (combinedBytes > MAX_TOTAL_ATTACHMENT_BYTES) {
+      setErrorMessage(
+        `Total attachment size (${formatFileSize(combinedBytes)}) exceeds the 18 MB limit required by Gmail.`
+      );
+      setIsErrorModalOpen(true);
+      return;
+    }
+
+    setAttachments(merged);
+  };
+
+  const removeAttachmentAt = (index: number) => {
+    setAttachments((prev) => prev.filter((_, idx) => idx !== index));
+  };
+
+  const totalAttachmentBytes = attachments.reduce((sum, item) => sum + item.size, 0);
+  const isRefDocAttached = Boolean(file && attachments.some((item) => isSameFile(item, file)));
+
+  const toggleRefDocAsAttachment = () => {
+    if (!file) return;
+    if (isRefDocAttached) {
+      setAttachments((prev) => prev.filter((item) => !isSameFile(item, file)));
+    } else {
+      addAttachmentFiles([file]);
+    }
+  };
+
+  // ------------------------------------------------------------------
   // Reset Composer & Draft State (Returns system to initial empty state)
   // ------------------------------------------------------------------
   const resetComposerState = () => {
@@ -341,6 +393,10 @@ export default function Home() {
     setFile(null);
     if (fileInputRef.current) {
       fileInputRef.current.value = '';
+    }
+    setAttachments([]);
+    if (attachmentInputRef.current) {
+      attachmentInputRef.current.value = '';
     }
     setDraft(null);
     setWorkflowId(null);
@@ -423,11 +479,25 @@ export default function Home() {
     setIsLoading(true);
 
     try {
-      const res = await approveEmail(workflowId, draft.draft_subject, draft.draft_body, draft.recipient);
+      const res = await approveEmail(
+        workflowId,
+        draft.draft_subject,
+        draft.draft_body,
+        draft.recipient,
+        attachments
+      );
       const dispatchedRecipient = draft.recipient;
       const dispatchedSubject = draft.draft_subject;
       const dispatchedBody = draft.draft_body;
       const currentWorkflowId = workflowId;
+      const dispatchedAttachments: EmailAttachmentMeta[] =
+        res.attachments && res.attachments.length > 0
+          ? res.attachments
+          : attachments.map((item) => ({
+              name: item.name,
+              size: item.size,
+              type: item.type,
+            }));
 
       setIsApproveModalOpen(false);
 
@@ -440,7 +510,8 @@ export default function Home() {
             status: 'sent' as WorkflowStatus,
             draft_subject: dispatchedSubject,
             draft_body: dispatchedBody,
-            gmail_message_id: res.gmail_message_id || 'sent-ok'
+            gmail_message_id: res.gmail_message_id || 'sent-ok',
+            attachments: dispatchedAttachments.length > 0 ? dispatchedAttachments : r.attachments,
           } : r
         )
         : [
@@ -454,6 +525,7 @@ export default function Home() {
             draft_body: dispatchedBody,
             status: 'sent' as WorkflowStatus,
             gmail_message_id: res.gmail_message_id || 'sent-ok',
+            attachments: dispatchedAttachments,
             version: draft.version || 1,
             created_at: new Date().toISOString()
           },
@@ -464,7 +536,8 @@ export default function Home() {
       setLastDispatchedInfo({
         recipient: dispatchedRecipient,
         subject: dispatchedSubject,
-        gmailMessageId: res.gmail_message_id
+        gmailMessageId: res.gmail_message_id,
+        attachments: dispatchedAttachments,
       });
 
       // Clear both the form details and draft generated mail back to initial empty state
@@ -559,6 +632,9 @@ export default function Home() {
   // Load record into composer
   // ------------------------------------------------------------------
   const handleLoadRecordInComposer = (rec: EmailRecord) => {
+    if (workflowId !== rec.workflow_id) {
+      setAttachments([]);
+    }
     setRecipient(rec.recipient);
     setSubject(rec.draft_subject || rec.subject || '');
     setTone((rec.tone as EmailFormData['tone']) || 'professional');
@@ -582,6 +658,9 @@ export default function Home() {
   // Direct Actions from Inspect Modal
   // ------------------------------------------------------------------
   const handleApproveRecordFromInspect = (rec: EmailRecord) => {
+    if (workflowId !== rec.workflow_id) {
+      setAttachments([]);
+    }
     setDraft({
       workflow_id: rec.workflow_id,
       recipient: rec.recipient,
@@ -776,7 +855,7 @@ export default function Home() {
                         Define your objective and key points.
                       </p>
                     </div>
-                    {(recipient || subject || context || file || draft) && (
+                    {(recipient || subject || context || file || attachments.length > 0 || draft) && (
                       <button
                         type="button"
                         onClick={resetComposerState}
@@ -900,7 +979,13 @@ export default function Home() {
                         type="file"
                         accept=".pdf,.docx,.txt"
                         style={{ display: 'none' }}
-                        onChange={(e) => setFile(e.target.files?.[0] || null)}
+                        onChange={(e) => {
+                          const nextFile = e.target.files?.[0] || null;
+                          if (file && (!nextFile || !isSameFile(file, nextFile))) {
+                            setAttachments((prev) => prev.filter((item) => !isSameFile(item, file)));
+                          }
+                          setFile(nextFile);
+                        }}
                         disabled={isLoading}
                       />
                       <Paperclip size={18} color={file ? '#34d399' : '#64748b'} />
@@ -912,6 +997,7 @@ export default function Home() {
                               type="button"
                               onClick={(ev) => {
                                 ev.preventDefault();
+                                setAttachments((prev) => prev.filter((item) => !isSameFile(item, file)));
                                 setFile(null);
                                 if (fileInputRef.current) fileInputRef.current.value = '';
                               }}
@@ -926,6 +1012,18 @@ export default function Home() {
                         )}
                       </div>
                     </label>
+                    {file && (
+                      <label className="mt-2 inline-flex items-center gap-2 text-xs text-slate-300 cursor-pointer select-none">
+                        <input
+                          type="checkbox"
+                          checked={isRefDocAttached}
+                          onChange={toggleRefDocAsAttachment}
+                          disabled={isLoading}
+                          className="accent-emerald-500 rounded cursor-pointer"
+                        />
+                        <span>Also attach this file to the outgoing email</span>
+                      </label>
+                    )}
                   </div>
 
                   {/* Generate Button with Shimmer */}
@@ -1040,6 +1138,85 @@ export default function Home() {
                       />
                     </div>
 
+                    {/* Optional Email File Attachments Strip */}
+                    <div
+                      onDragOver={(e) => {
+                        e.preventDefault();
+                        if (!isLoading) setIsDragOverAttachments(true);
+                      }}
+                      onDragLeave={() => setIsDragOverAttachments(false)}
+                      onDrop={(e) => {
+                        e.preventDefault();
+                        setIsDragOverAttachments(false);
+                        if (!isLoading && e.dataTransfer.files?.length) {
+                          addAttachmentFiles(e.dataTransfer.files);
+                        }
+                      }}
+                      className={`px-3.5 sm:px-6 py-2.5 border-t border-white/[0.08] transition-colors ${
+                        isDragOverAttachments ? 'bg-sky-500/10 border-sky-400/40' : 'bg-[#09090b]/80'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2 flex-wrap">
+                        <div className="flex items-center gap-2 text-xs text-zinc-400">
+                          <Paperclip size={13} className={attachments.length > 0 ? 'text-emerald-400' : 'text-zinc-500'} />
+                          <span className="font-medium text-zinc-300">
+                            Attachments {attachments.length > 0 ? `(${attachments.length})` : '(Optional)'}
+                          </span>
+                          <span className="text-[11px] text-zinc-500">
+                            {attachments.length > 0
+                              ? `${formatFileSize(totalAttachmentBytes)} / 18 MB`
+                              : 'Drop files here or attach from device'}
+                          </span>
+                        </div>
+
+                        <label className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-zinc-200 text-xs font-medium cursor-pointer transition-colors">
+                          <input
+                            ref={attachmentInputRef}
+                            type="file"
+                            multiple
+                            style={{ display: 'none' }}
+                            disabled={isLoading}
+                            onChange={(e) => {
+                              if (e.target.files?.length) {
+                                addAttachmentFiles(e.target.files);
+                              }
+                              if (attachmentInputRef.current) attachmentInputRef.current.value = '';
+                            }}
+                          />
+                          <Paperclip size={12} className="text-sky-400" />
+                          <span>Attach File</span>
+                        </label>
+                      </div>
+
+                      {attachments.length > 0 && (
+                        <div className="flex flex-wrap gap-1.5 mt-2">
+                          {attachments.map((att, idx) => (
+                            <span
+                              key={`${att.name}-${att.size}-${att.lastModified}`}
+                              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-500/10 border border-emerald-500/25 text-xs text-emerald-100"
+                              title={`${att.name} (${formatFileSize(att.size)})`}
+                            >
+                              <FileText size={12} className="text-emerald-400 shrink-0" />
+                              <span className="truncate max-w-[180px] font-medium">{att.name}</span>
+                              <span className="text-[11px] text-emerald-300/75 shrink-0">
+                                · {formatFileSize(att.size)}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => removeAttachmentAt(idx)}
+                                disabled={isLoading}
+                                className="ml-0.5 text-zinc-400 hover:text-rose-400 transition-colors cursor-pointer"
+                                title="Remove attachment"
+                                aria-label={`Remove ${att.name}`}
+                              >
+                                <X size={13} />
+                              </button>
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+
                     {/* Floating Action Bottom Bar */}
                     <div className="canvas-actions-bar">
                       <div className="actions-left-note">
@@ -1121,6 +1298,9 @@ export default function Home() {
       <ApproveModal
         isOpen={isApproveModalOpen}
         draft={draft}
+        attachments={attachments}
+        onAddAttachments={addAttachmentFiles}
+        onRemoveAttachment={removeAttachmentAt}
         isLoading={isLoading}
         onClose={() => setIsApproveModalOpen(false)}
         onConfirm={handleConfirmApprove}
@@ -1132,6 +1312,7 @@ export default function Home() {
         recipient={lastDispatchedInfo.recipient}
         subject={lastDispatchedInfo.subject}
         gmailMessageId={lastDispatchedInfo.gmailMessageId}
+        attachments={lastDispatchedInfo.attachments}
         onClose={() => {
           setIsDispatchedModalOpen(false);
           resetComposerState();

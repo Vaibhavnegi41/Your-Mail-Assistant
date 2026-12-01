@@ -11,9 +11,10 @@ import {
   Check,
   ShieldCheck,
   AlertCircle,
-  Trash2
+  Trash2,
+  Paperclip
 } from 'lucide-react';
-import { EmailRecord, ReviewDraft } from '@/lib/types';
+import { EmailRecord, ReviewDraft, EmailAttachmentMeta, formatFileSize } from '@/lib/types';
 
 /* --------------------------------------------------------------------
    1. Approve & Send Confirmation Modal
@@ -21,18 +22,42 @@ import { EmailRecord, ReviewDraft } from '@/lib/types';
 interface ApproveModalProps {
   isOpen: boolean;
   draft: ReviewDraft | null;
+  attachments?: File[];
+  onAddAttachments?: (files: FileList) => void;
+  onRemoveAttachment?: (index: number) => void;
   onClose: () => void;
   onConfirm: () => void;
   isLoading: boolean;
 }
 
+const AttachmentMetaPills: React.FC<{ items: Array<{ name: string; size: number }> }> = ({ items }) => (
+  <div className="flex flex-wrap gap-1.5 mt-1">
+    {items.map((att, idx) => (
+      <span
+        key={`${att.name}-${att.size}-${idx}`}
+        className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-white/[0.06] border border-white/10 text-[11px] text-slate-200 max-w-full"
+        title={`${att.name} (${formatFileSize(att.size)})`}
+      >
+        <Paperclip size={11} className="text-sky-400 shrink-0" />
+        <span className="truncate max-w-[170px]">{att.name}</span>
+        <span className="text-slate-400 shrink-0">· {formatFileSize(att.size)}</span>
+      </span>
+    ))}
+  </div>
+);
+
 export const ApproveModal: React.FC<ApproveModalProps> = ({
   isOpen,
   draft,
+  attachments = [],
+  onAddAttachments,
+  onRemoveAttachment,
   onClose,
   onConfirm,
   isLoading,
 }) => {
+  const modalFileInputRef = React.useRef<HTMLInputElement | null>(null);
+
   if (!isOpen || !draft) return null;
 
   return (
@@ -66,6 +91,60 @@ export const ApproveModal: React.FC<ApproveModalProps> = ({
             <span className="modal-info-val" style={{ color: '#34d399', display: 'flex', alignItems: 'center', gap: 4 }}>
               <ShieldCheck size={14} /> Verified for Dispatch
             </span>
+          </div>
+
+          <div className="modal-info-row" style={{ flexDirection: 'column', alignItems: 'flex-start', gap: 6 }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%' }}>
+              <span className="modal-info-label">
+                Attachments ({attachments.length})
+              </span>
+              {onAddAttachments && (
+                <label className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-sky-500/10 hover:bg-sky-500/20 border border-sky-500/25 text-sky-300 text-[11px] font-medium cursor-pointer transition-colors">
+                  <input
+                    ref={modalFileInputRef}
+                    type="file"
+                    multiple
+                    style={{ display: 'none' }}
+                    disabled={isLoading}
+                    onChange={(e) => {
+                      if (e.target.files?.length) {
+                        onAddAttachments(e.target.files);
+                      }
+                      if (modalFileInputRef.current) modalFileInputRef.current.value = '';
+                    }}
+                  />
+                  <Paperclip size={11} />
+                  <span>Attach File</span>
+                </label>
+              )}
+            </div>
+            {attachments.length === 0 ? (
+              <span className="text-xs text-slate-500">No files attached (optional)</span>
+            ) : (
+              <div className="flex flex-wrap gap-1.5 w-full">
+                {attachments.map((file, idx) => (
+                  <span
+                    key={`${file.name}-${file.size}-${idx}`}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-500/10 border border-emerald-500/25 text-[11px] text-emerald-100"
+                    title={`${file.name} (${formatFileSize(file.size)})`}
+                  >
+                    <Paperclip size={11} className="text-emerald-400 shrink-0" />
+                    <span className="truncate max-w-[160px] font-medium">{file.name}</span>
+                    <span className="text-emerald-300/70 shrink-0">· {formatFileSize(file.size)}</span>
+                    {onRemoveAttachment && !isLoading && (
+                      <button
+                        type="button"
+                        onClick={() => onRemoveAttachment(idx)}
+                        className="ml-0.5 text-slate-400 hover:text-rose-400 transition-colors cursor-pointer"
+                        title="Remove attachment"
+                      >
+                        <X size={12} />
+                      </button>
+                    )}
+                  </span>
+                ))}
+              </div>
+            )}
           </div>
         </div>
 
@@ -147,6 +226,7 @@ interface DispatchedModalProps {
   recipient: string;
   subject: string;
   gmailMessageId?: string;
+  attachments?: EmailAttachmentMeta[];
   onClose: () => void;
   onViewRecords: () => void;
 }
@@ -156,6 +236,7 @@ export const DispatchedModal: React.FC<DispatchedModalProps> = ({
   recipient,
   subject,
   gmailMessageId,
+  attachments = [],
   onClose,
   onViewRecords,
 }) => {
@@ -278,6 +359,12 @@ export const DispatchedModal: React.FC<DispatchedModalProps> = ({
               ● Dispatched / Sent
             </span>
           </div>
+          {attachments.length > 0 && (
+            <div className="modal-info-row" style={{ flexDirection: 'column', alignItems: 'flex-start', gap: 4 }}>
+              <span className="modal-info-label">Attachments ({attachments.length})</span>
+              <AttachmentMetaPills items={attachments} />
+            </div>
+          )}
         </div>
 
         <div className="modal-actions">
@@ -570,6 +657,12 @@ export const InspectRecordModal: React.FC<InspectRecordModalProps> = ({
             <span className="modal-info-label">Tone & Version</span>
             <span className="modal-info-val">{record.tone} (v{record.version})</span>
           </div>
+          {record.attachments && record.attachments.length > 0 && (
+            <div className="modal-info-row" style={{ flexDirection: 'column', alignItems: 'flex-start', gap: 4 }}>
+              <span className="modal-info-label">Attachments ({record.attachments.length})</span>
+              <AttachmentMetaPills items={record.attachments} />
+            </div>
+          )}
         </div>
 
         {/* Subject — full, no truncation, above body */}

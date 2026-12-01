@@ -20,7 +20,7 @@ try:
 except ImportError:
     pass
 
-from fastapi import FastAPI, Depends, UploadFile, File, Form, HTTPException, status, BackgroundTasks
+from fastapi import FastAPI, Depends, UploadFile, File, Form, HTTPException, Request, status, BackgroundTasks
 from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.orm import Session
@@ -34,7 +34,11 @@ try:
         EmailReviewResponse,
         EmailStatusResponse,
     )
-    from backend.workflow import build_email_graph
+    from backend.workflow import (
+        build_email_graph,
+        set_dispatch_context,
+        pop_dispatch_context,
+    )
     from backend.document_service import extract_text_from_file
     from backend.rag_service import (
         index_document_chunks,
@@ -51,7 +55,11 @@ except ImportError:
         EmailReviewResponse,
         EmailStatusResponse,
     )
-    from workflow import build_email_graph
+    from workflow import (
+        build_email_graph,
+        set_dispatch_context,
+        pop_dispatch_context,
+    )
     from document_service import extract_text_from_file
     from rag_service import (
         index_document_chunks,
@@ -294,20 +302,96 @@ def get_email_review(
     )
 
 
+MAX_RAW_ATTACHMENT_BYTES = 18 * 1024 * 1024  # ~24 MB after base64 MIME encoding (< 25 MB Gmail limit)
+
+
+async def _parse_approval_payload(request: Request) -> tuple[str, str, Optional[str], list[dict]]:
+    """Parse either JSON (EmailApprovalRequest) or multipart/form-data with optional files."""
+    content_type = request.headers.get("content-type", "").lower()
+
+    if "application/json" in content_type:
+        try:
+            raw_json = await request.json()
+            parsed = EmailApprovalRequest(**raw_json)
+        except Exception as exc:
+            raise HTTPException(status_code=422, detail=f"Invalid approval JSON payload: {exc}")
+        return parsed.subject, parsed.body, parsed.recipient, []
+
+    form = await request.form()
+    subject = str(form.get("subject") or "").strip()
+    body = str(form.get("body") or "").strip()
+    recipient_val = form.get("recipient")
+    recipient = str(recipient_val).strip() if recipient_val else None
+
+    if not subject or not body:
+        raise HTTPException(status_code=422, detail="Subject and body are required to send.")
+
+    attachments: list[dict] = []
+    total_size = 0
+
+    for key in ("files", "file"):
+        for item in form.getlist(key):
+            if not (hasattr(item, "read") and getattr(item, "filename", "")):
+                continue
+            try:
+                content = await item.read()
+            finally:
+                if hasattr(item, "close"):
+                    await item.close()
+
+            total_size += len(content)
+            if total_size > MAX_RAW_ATTACHMENT_BYTES:
+                raise HTTPException(
+                    status_code=413,
+                    detail="Total attachment size exceeds the 18 MB limit (25 MB Gmail MIME cap).",
+                )
+
+            attachments.append({
+                "filename": item.filename or "attachment",
+                "content": content,
+                "content_type": getattr(item, "content_type", "") or "",
+                "size": len(content),
+            })
+
+    return subject, body, recipient, attachments
+
+
 @app.post("/emails/{workflow_id}/approve")
-def approve_email(
+async def approve_email(
     workflow_id: str,
-    payload: EmailApprovalRequest,
+    request: Request,
     credentials=Depends(security),
     user_id: str = Depends(get_current_user_id),
 ):
-    """Validate version and resume graph execution to send email, with fallback for historical drafts."""
+    """Validate draft approval and dispatch email (with optional device attachments) via Gmail."""
     # Extract raw access_token so gmail_service can call Gmail API on behalf of the user
     access_token = get_token_from_request(credentials)
+    subject, body, payload_recipient, attachments = await _parse_approval_payload(request)
 
     config = {"configurable": {"thread_id": workflow_id}}
     graph = app.state.graph
     state = graph.get_state(config)
+
+    # Resolve recipient cleanly across payload, graph state, memory cache, and database
+    resolved_recipient = payload_recipient
+    if not resolved_recipient and state is not None and state.values:
+        resolved_recipient = state.values.get("recipient")
+    if not resolved_recipient:
+        for rec in EMAIL_RECORDS:
+            if rec.get("workflow_id") == workflow_id and rec.get("recipient"):
+                resolved_recipient = rec.get("recipient")
+                break
+    if not resolved_recipient:
+        try:
+            from database import SessionLocal, EmailRecordModel as _ERM
+            with SessionLocal() as db_session:
+                db_rec = db_session.query(_ERM).filter(_ERM.workflow_id == workflow_id).first()
+                if db_rec and db_rec.recipient:
+                    resolved_recipient = db_rec.recipient
+        except Exception:
+            pass
+    if not resolved_recipient:
+        resolved_recipient = "recipient@company.com"
 
     final_status = "sent"
     msg_id = None
@@ -319,58 +403,64 @@ def approve_email(
     )
 
     if is_live_interrupted:
+        set_dispatch_context(
+            workflow_id,
+            access_token=access_token,
+            attachments=attachments,
+            recipient=resolved_recipient,
+        )
         try:
-            result = graph.invoke(
+            result = await run_in_threadpool(
+                graph.invoke,
                 Command(resume={
                     "action": "approve",
-                    "subject": payload.subject,
-                    "body": payload.body
+                    "subject": subject,
+                    "body": body,
+                    "recipient": resolved_recipient,
                 }),
-                config=config
+                config=config,
             )
             final_status = result.get("status", "sent")
             msg_id = result.get("gmail_message_id")
+            if final_status == "failed":
+                error_msg = result.get("error") or "Gmail dispatch failed."
+                raise HTTPException(status_code=500, detail=f"Failed to transmit email: {error_msg}")
+        except HTTPException:
+            raise
         except Exception as e:
             print(f"[Approve] Graph resume failed ({e}), executing direct approval dispatch.")
             is_live_interrupted = False
+        finally:
+            pop_dispatch_context(workflow_id)
 
     if not is_live_interrupted:
-        # Determine recipient from payload, in-memory records, or database
-        recipient = payload.recipient
-        if not recipient:
-            for rec in EMAIL_RECORDS:
-                if rec.get("workflow_id") == workflow_id and rec.get("recipient"):
-                    recipient = rec.get("recipient")
-                    break
-
-        if not recipient:
-            # Fallback: try database (uses module-level SessionLocal if available)
-            try:
-                from database import SessionLocal, EmailRecordModel as _ERM
-                with SessionLocal() as db_session:
-                    db_rec = db_session.query(_ERM).filter(_ERM.workflow_id == workflow_id).first()
-                    if db_rec and db_rec.recipient:
-                        recipient = db_rec.recipient
-            except Exception:
-                pass
-
-        if not recipient:
-            recipient = "recipient@company.com"
-
-        # Dispatch via Gmail API — passes the user's access_token for real send in production
+        # Dispatch via Gmail API — passes access_token & optional attachments
         try:
-            msg_id = gmail_send_approved_email(
+            msg_id = await run_in_threadpool(
+                gmail_send_approved_email,
                 user_id=user_id,
-                recipient=recipient,
-                subject=payload.subject,
-                body=payload.body,
+                recipient=resolved_recipient,
+                subject=subject,
+                body=body,
                 idempotency_key=f"send-{workflow_id}",
                 access_token=access_token,
+                attachments=attachments,
             )
             final_status = "sent"
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
         except Exception as exc:
             print(f"[Approve] Gmail dispatch error: {exc}")
             raise HTTPException(status_code=500, detail=f"Failed to transmit email: {exc}")
+
+    attachments_meta = [
+        {
+            "name": att["filename"],
+            "size": att["size"],
+            "type": att.get("content_type", ""),
+        }
+        for att in attachments
+    ]
 
     # Update in-memory record
     found = False
@@ -378,35 +468,38 @@ def approve_email(
         if rec.get("workflow_id") == workflow_id:
             rec["status"] = final_status
             rec["gmail_message_id"] = msg_id
-            rec["draft_subject"] = payload.subject
-            rec["draft_body"] = payload.body
+            rec["draft_subject"] = subject
+            rec["draft_body"] = body
+            if attachments_meta:
+                rec["attachments"] = attachments_meta
             found = True
             break
 
     if not found:
         EMAIL_RECORDS.insert(0, {
             "workflow_id": workflow_id,
-            "recipient": recipient if not is_live_interrupted else state.values.get("recipient", ""),
-            "subject": payload.subject,
+            "recipient": resolved_recipient,
+            "subject": subject,
             "tone": "professional",
             "context": "",
-            "draft_subject": payload.subject,
-            "draft_body": payload.body,
+            "draft_subject": subject,
+            "draft_body": body,
             "status": final_status,
             "gmail_message_id": msg_id,
+            "attachments": attachments_meta,
             "version": 1,
             "created_at": datetime.utcnow().isoformat()
         })
 
-    # Update persistent database if available (fire-and-forget in background)
+    # Update persistent database if available
     try:
         from database import SessionLocal, EmailRecordModel as _ERM
         with SessionLocal() as db_session:
             db_rec = db_session.query(_ERM).filter(_ERM.workflow_id == workflow_id).first()
             if db_rec:
                 db_rec.status = final_status
-                db_rec.draft_subject = payload.subject
-                db_rec.draft_body = payload.body
+                db_rec.draft_subject = subject
+                db_rec.draft_body = body
                 if msg_id:
                     db_rec.gmail_message_id = msg_id
                 db_session.commit()
@@ -416,7 +509,8 @@ def approve_email(
     return {
         "workflow_id": workflow_id,
         "status": final_status,
-        "gmail_message_id": msg_id
+        "gmail_message_id": msg_id,
+        "attachments": attachments_meta,
     }
 
 

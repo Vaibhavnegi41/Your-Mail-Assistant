@@ -37,6 +37,20 @@ export interface EmailStatusResponse {
   error_message?: string;
 }
 
+export interface EmailAttachmentMeta {
+  name: string;
+  size: number;
+  type?: string;
+}
+
+export const MAX_TOTAL_ATTACHMENT_BYTES = 18 * 1024 * 1024; // 18 MB raw (~24 MB MIME, safely below Gmail's 25 MB limit)
+
+export function formatFileSize(bytes: number): string {
+  if (!bytes || bytes < 1024) return `${bytes || 0} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
 export interface EmailRecord {
   workflow_id: string;
   recipient: string;
@@ -49,5 +63,6 @@ export interface EmailRecord {
   version: number;
   created_at: string;
   gmail_message_id?: string | null;
+  attachments?: EmailAttachmentMeta[];
 }
 

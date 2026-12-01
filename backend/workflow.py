@@ -1,4 +1,5 @@
 import os
+import threading
 import uuid
 from typing import TypedDict, Literal, Optional, List, Dict, Any
 from pydantic import BaseModel, Field
@@ -7,6 +8,7 @@ from langgraph.types import interrupt
 from dotenv import load_dotenv
 from langchain_groq import ChatGroq
 from langchain_core.prompts import ChatPromptTemplate
+from langchain_core.runnables import RunnableConfig
 from pathlib import Path
 
 try:
@@ -167,6 +169,34 @@ def _prewarm_chains():
 _prewarm_chains()
 
 
+# Transient per-workflow dispatch payloads (access_token & file attachment bytes)
+# Kept out of LangGraph checkpointers so secrets/binary blobs are never persisted in checkpoints.
+_DISPATCH_LOCK = threading.Lock()
+_TRANSIENT_DISPATCH_CTX: Dict[str, Dict[str, Any]] = {}
+
+
+def set_dispatch_context(
+    workflow_id: str,
+    *,
+    access_token: Optional[str] = None,
+    attachments: Optional[List[Dict[str, Any]]] = None,
+    recipient: Optional[str] = None,
+) -> None:
+    """Register short-lived token and attachments for a workflow resume."""
+    with _DISPATCH_LOCK:
+        _TRANSIENT_DISPATCH_CTX[workflow_id] = {
+            "access_token": access_token,
+            "attachments": attachments or [],
+            "recipient": recipient,
+        }
+
+
+def pop_dispatch_context(workflow_id: str) -> Dict[str, Any]:
+    """Retrieve and remove transient dispatch context for a workflow."""
+    with _DISPATCH_LOCK:
+        return _TRANSIENT_DISPATCH_CTX.pop(workflow_id, {})
+
+
 class EmailState(TypedDict, total=False):
     recipient: str
     sender_name: Optional[str]
@@ -325,11 +355,14 @@ def human_review(state: EmailState):
     })
 
     if decision.get("action") == "approve":
-        return {
+        approved_updates = {
             "approved_subject": decision.get("subject", state.get("draft_subject", "")),
             "approved_body": decision.get("body", state.get("draft_body", "")),
-            "status": "approved"
+            "status": "approved",
         }
+        if decision.get("recipient"):
+            approved_updates["recipient"] = decision["recipient"]
+        return approved_updates
     elif decision.get("action") == "reject":
         return {"status": "rejected"}
     return {"status": "needs_revision"}
@@ -348,15 +381,30 @@ def validate_approved_version(state: EmailState):
     return {"status": "approved"}
 
 
-def send_email_node(state: EmailState):
-    """Send verified email through Gmail API (uses module-level import, no per-request re-import)."""
+def send_email_node(state: EmailState, config: RunnableConfig):
+    """Send verified email (with optional attachments) through Gmail API."""
+    configurable = config.get("configurable", {}) if isinstance(config, dict) else {}
+    thread_id = str(configurable.get("thread_id") or "")
+    dispatch_ctx = pop_dispatch_context(thread_id) if thread_id else {}
+
+    recipient = dispatch_ctx.get("recipient") or state["recipient"]
+    access_token = dispatch_ctx.get("access_token")
+    attachments = dispatch_ctx.get("attachments") or []
+    idempotency_key = (
+        f"send-{thread_id}"
+        if thread_id
+        else f"send-{state.get('version', 1)}-{recipient}"
+    )
+
     try:
         message_id = _gmail_send(
             user_id=state.get("user_id", "default_user"),
-            recipient=state["recipient"],
+            recipient=recipient,
             subject=state["approved_subject"],
             body=state["approved_body"],
-            idempotency_key=f"send-{state.get('version', 1)}-{state.get('recipient')}"
+            idempotency_key=idempotency_key,
+            access_token=access_token,
+            attachments=attachments,
         )
         return {"gmail_message_id": message_id, "status": "sent"}
     except Exception as exc:
