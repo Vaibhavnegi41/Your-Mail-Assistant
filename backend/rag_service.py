@@ -9,14 +9,14 @@ from typing import List, Dict, Any, Optional
 from pathlib import Path
 from dotenv import load_dotenv
 
-# Ensure environment is loaded from both backend/.env and root .env
+
 current_dir = Path(__file__).resolve().parent
 project_root = current_dir.parent
 
 load_dotenv(project_root / ".env", override=True)
 load_dotenv(current_dir / ".env", override=True)
 
-# Pinecone & Embedding Configurations
+
 PINECONE_API_KEY = os.getenv("PINECONE_API_KEY", "").strip()
 PINECONE_INDEX_NAME = os.getenv("PINECONE_INDEX_NAME", "email-assistant").strip()
 PINECONE_CLOUD = os.getenv("PINECONE_CLOUD", "aws").strip()
@@ -24,7 +24,6 @@ PINECONE_REGION = os.getenv("PINECONE_REGION", "us-east-1").strip()
 EMBEDDING_MODEL = os.getenv("PINECONE_EMBEDDING_MODEL", "multilingual-e5-large").strip()
 EMBEDDING_DIM = 1024
 
-# Lazy client, index, and host singletons
 _pc_client = None
 _index_instance = None
 _index_host: Optional[str] = None

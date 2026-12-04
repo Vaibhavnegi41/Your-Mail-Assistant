@@ -91,7 +91,7 @@ app = FastAPI(
     lifespan=lifespan
 )
 
-# CORS configuration allowing Next.js frontend and Chrome Extension
+
 cors_origins_env = os.getenv("BACKEND_CORS_ORIGINS", "")
 allowed_origins = [
     "https://your-mail-assistant.vercel.app",
@@ -109,7 +109,7 @@ if cors_origins_env:
     except Exception:
         allowed_origins.extend([o.strip() for o in cors_origins_env.split(",") if o.strip()])
 
-# Strip any trailing slashes and deduplicate
+
 allowed_origins = list(dict.fromkeys([o.rstrip("/") for o in allowed_origins if o]))
 
 app.add_middleware(
@@ -127,7 +127,6 @@ def health_check():
     return {"status": "ok", "service": "ai-email-assistant-backend"}
 
 
-# --- Auth Endpoints ---
 
 @app.get("/auth/google/start")
 def google_auth_start():
@@ -141,7 +140,7 @@ def google_auth_callback(code: str, state: Optional[str] = None):
     return {"status": "connected", "message": "Google account linked successfully"}
 
 
-# --- Document Upload & Vault ---
+
 
 USER_DOCUMENTS = []
 
@@ -161,7 +160,6 @@ def delete_document(doc_id: str, user_id: str = Depends(get_current_user_id)):
     return {"status": "deleted", "doc_id": doc_id, "message": "Document and Pinecone vector chunks removed."}
 
 
-# In-memory store for email records and history
 EMAIL_RECORDS = []
 
 
@@ -172,7 +170,7 @@ def _run_generate_graph(graph, initial_state: dict, config: dict) -> dict:
     Falls back to graph.get_state() only if invoke returns None or an empty dict.
     """
     result = graph.invoke(initial_state, config=config)
-    # LangGraph returns the last-node state dict on completion/interrupt
+
     if result and isinstance(result, dict) and result.get("draft_subject"):
         return result
     # Fallback: read from checkpointer if invoke returned an unexpected value
