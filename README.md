@@ -65,26 +65,6 @@ Email-Assistant/
 └── README.md                     # Project documentation
 ```
 
----
-
-## Core Safety Rule & HITL Workflow
-
-> **CRITICAL RULE**: The LLM **cannot** send an email automatically.
->
-> 1. `prepare_context` &rarr; Extracts bounded document content & sanitizes input.
-> 2. `generate_email` &rarr; Calls LLM with structured output `{subject, body}`.
-> 3. `validate_draft` &rarr; Checks recipient structure and format.
-> 4. `human_review` &rarr; **Pauses workflow** via `interrupt()` and presents draft in Next.js UI.
-> 5. User edits and decides:
->    - **Approve**: Calls `/emails/{id}/approve`, resumes graph with approved draft version.
->    - **Reject**: Calls `/emails/{id}/reject`, halts workflow; Gmail API is never called.
->    - **Regenerate**: Updates context and produces new draft iteration.
-> 6. `validate_approved_version` &rarr; Verifies exact approved version against tampering.
-> 7. `send_email` &rarr; Calls Gmail API with idempotency key.
-> 8. `record_result` &rarr; Persists outcome to PostgreSQL.
-
----
-
 ## Quick Start (Next Steps)
 
 ### 1. Database
