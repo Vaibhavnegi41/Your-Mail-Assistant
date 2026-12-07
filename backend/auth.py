@@ -21,11 +21,6 @@ from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 
 security = HTTPBearer(auto_error=False)
 
-# ---------------------------------------------------------------------------
-# In-memory token cache:  { access_token -> (google_user_id, expiry_unix_ts) }
-# Avoids hitting Google's tokeninfo API on every single request.
-# Tokens are evicted when they expire (exp field from tokeninfo response).
-# ---------------------------------------------------------------------------
 _TOKEN_CACHE: dict[str, tuple[str, float]] = {}
 
 
@@ -47,7 +42,6 @@ async def verify_google_token(access_token: str) -> str:
     Google tokeninfo endpoint docs:
       https://developers.google.com/identity/sign-in/web/backend-auth
     """
-    # 1. Check cache first
     cached = _TOKEN_CACHE.get(access_token)
     if cached:
         user_id, exp = cached
@@ -57,10 +51,6 @@ async def verify_google_token(access_token: str) -> str:
             del _TOKEN_CACHE[access_token]
 
     _evict_expired_tokens()
-
-    # 2. Call Google's tokeninfo endpoint
-    # Support comma-separated GOOGLE_CLIENT_ID plus optional GOOGLE_WEB_CLIENT_ID
-    # so tokens from both the Chrome Extension and Web App are accepted.
     raw_ids = ",".join(
         filter(
             None,
@@ -101,8 +91,6 @@ async def verify_google_token(access_token: str) -> str:
 
     data = resp.json()
 
-    # 3. Validate audience (aud) matches one of your configured Google Client IDs
-    #    This prevents tokens issued for other apps from being accepted.
     aud = data.get("aud", "")
     if allowed_client_ids and aud not in allowed_client_ids:
         raise HTTPException(
@@ -110,7 +98,6 @@ async def verify_google_token(access_token: str) -> str:
             detail="Token audience mismatch — token was not issued for this application.",
         )
 
-    # 4. Extract user identity
     user_id: Optional[str] = data.get("sub")  # Google's unique, stable user ID
     if not user_id:
         raise HTTPException(
@@ -118,7 +105,6 @@ async def verify_google_token(access_token: str) -> str:
             detail="Token is valid but contains no user identity (sub).",
         )
 
-    # 5. Store in cache until 60s before expiry
     exp_seconds = int(data.get("exp", 0))
     cache_until = exp_seconds - 60 if exp_seconds > 60 else time.time() + 300
     _TOKEN_CACHE[access_token] = (user_id, cache_until)
@@ -143,7 +129,6 @@ async def get_current_user_id(
     env = os.getenv("ENVIRONMENT", "development").lower()
 
     if env != "production":
-        # Dev bypass — no auth required locally
         return "dev-user-001"
 
     if not credentials or not credentials.credentials:
