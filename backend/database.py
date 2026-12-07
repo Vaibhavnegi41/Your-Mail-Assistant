@@ -5,9 +5,6 @@ from sqlalchemy.orm import sessionmaker
 
 raw_db_url = os.getenv("DATABASE_URL", "postgresql://postgres:postgres@localhost:5432/ai_email_assistant")
 
-# --- Single Postgres availability probe, cached at module load ---
-# Avoids duplicate 500ms socket timeouts when both get_engine() and
-# init_checkpointer() check Postgres availability on startup.
 _POSTGRES_AVAILABLE: bool | None = None
 
 
@@ -38,7 +35,6 @@ def get_engine():
             except Exception:
                 continue
 
-    # SQLite fallback when PostgreSQL is not running
     print("[Database] PostgreSQL is not running locally. Using SQLite fallback (./email_assistant.db).")
     return create_engine("sqlite:///./email_assistant.db", connect_args={"check_same_thread": False})
 
@@ -53,9 +49,7 @@ def get_db():
         yield db
     finally:
         db.close()
-
-
-# Checkpointer lifecycle for LangGraph
+        
 _checkpointer_cm = None
 checkpointer = None
 
@@ -63,7 +57,6 @@ checkpointer = None
 def init_checkpointer():
     global _checkpointer_cm, checkpointer
     if checkpointer is None:
-        # Re-uses cached result from module-level probe — no second socket call
         if is_postgres_available():
             try:
                 from langgraph.checkpoint.postgres import PostgresSaver
@@ -76,7 +69,6 @@ def init_checkpointer():
             except Exception as e:
                 print(f"[LangGraph] PostgresSaver connection failed ({e}). Falling back to MemorySaver.")
 
-        # Fallback to MemorySaver so HITL interrupt() always works even without PostgreSQL
         from langgraph.checkpoint.memory import MemorySaver
         print("[LangGraph] Using in-memory checkpointer (MemorySaver).")
         checkpointer = MemorySaver()
