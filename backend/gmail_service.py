@@ -23,14 +23,9 @@ class EmailAttachmentPayload(TypedDict, total=False):
     content_type: str
 
 
-# Gmail API enforces a 25 MB cap on encoded MIME messages (35 MB via upload endpoint)
+# Gmail API enforces a 25 MB cap on encoded MIME messages
 MAX_GMAIL_MIME_BYTES = 25 * 1024 * 1024
 
-
-# ---------------------------------------------------------------------------
-# Idempotency guard — prevents duplicate sends if the endpoint is retried
-# Format: { idempotency_key -> gmail_message_id }
-# ---------------------------------------------------------------------------
 _SENT_MESSAGES: dict[str, str] = {}
 
 
@@ -100,7 +95,6 @@ def gmail_send_approved_email(
     -------
     str : Gmail message ID (e.g. "18c3f2a9b4e1d7f0")
     """
-    # 1. Idempotency check — return existing message ID without re-sending
     if idempotency_key in _SENT_MESSAGES:
         print(f"[Gmail] Idempotent skip — already sent: {idempotency_key}")
         return _SENT_MESSAGES[idempotency_key]
@@ -114,7 +108,6 @@ def gmail_send_approved_email(
             "Please attach fewer or smaller files."
         )
 
-    # 2. Development / no token — mock send
     env = os.getenv("ENVIRONMENT", "development").lower()
     if env != "production" or not access_token:
         mock_id = f"mock-{idempotency_key[:20]}"
@@ -124,10 +117,6 @@ def gmail_send_approved_email(
             f"| attachments: {attachment_names}"
         )
         return mock_id
-
-    # 3. Production — call Gmail REST API
-    # Use Gmail's simple media upload endpoint whenever attachments or large payloads
-    # are present so messages up to 25 MB succeed without JSON base64 413 limits.
     try:
         if attachments or len(mime_bytes) > 3 * 1024 * 1024:
             response = httpx.post(
@@ -167,7 +156,6 @@ def gmail_send_approved_email(
     if not message_id:
         raise RuntimeError("Gmail API returned success but no message ID in response.")
 
-    # 4. Cache for idempotency and return
     _SENT_MESSAGES[idempotency_key] = message_id
     print(f"[Gmail] Sent to {recipient} | Gmail ID: {message_id} | attachments: {attachment_names}")
     return message_id
