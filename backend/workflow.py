@@ -30,7 +30,6 @@ except ImportError:
     )
     from gmail_service import gmail_send_approved_email as _gmail_send
 
-# Load environment from project root if not in cwd
 project_root = Path(__file__).resolve().parent.parent
 load_dotenv(project_root / ".env")
 load_dotenv()
@@ -43,7 +42,6 @@ if MODEL_NAME.startswith("gpt-4"):
 
 def get_candidate_models():
     primary = os.getenv("GROQ_MODEL") or os.getenv("LLM_MODEL") or ""
-    # All default fallback IDs verified active on Groq
     defaults = ["openai/gpt-oss-120b", "openai/gpt-oss-20b", "qwen/qwen3.8-27b"]
     candidates = []
     if primary and not primary.startswith("gpt-4") and not primary.startswith("gpt-3"):
@@ -164,13 +162,8 @@ def _prewarm_chains():
         except Exception as exc:
             print(f"[Prewarm] Skipped {model}: {exc}")
 
-
-# Pre-warm chains at import time (runs once per worker process)
 _prewarm_chains()
 
-
-# Transient per-workflow dispatch payloads (access_token & file attachment bytes)
-# Kept out of LangGraph checkpointers so secrets/binary blobs are never persisted in checkpoints.
 _DISPATCH_LOCK = threading.Lock()
 _TRANSIENT_DISPATCH_CTX: Dict[str, Dict[str, Any]] = {}
 
@@ -239,7 +232,6 @@ def prepare_context(state: EmailState):
     retrieved_chunks = []
     rag_context = ""
 
-    # 1. Attached file present: rank chunks locally in < 1ms without duplicate Pinecone round-trips
     if raw_doc_text:
         chunks = chunk_document_text(raw_doc_text)
         if chunks:
@@ -253,7 +245,6 @@ def prepare_context(state: EmailState):
                 rag_context = format_retrieved_context(retrieved_chunks)
         if not rag_context:
             rag_context = raw_doc_text[:2000]
-    # 2. Pre-indexed Vault context: query Pinecone vector similarity search
     elif search_query:
         retrieved_chunks = search_relevant_chunks(
             user_id=user_id,
@@ -268,7 +259,7 @@ def prepare_context(state: EmailState):
         "doc_id": doc_id,
         "rag_context": rag_context,
         "retrieved_chunks": retrieved_chunks,
-        "document_text": rag_context,  # Preserve backwards compatibility
+        "document_text": rag_context,
         "status": "context_prepared"
     }
 
@@ -307,7 +298,6 @@ def generate_email(state: EmailState):
             draft_subject = result.draft_subject.strip()
             draft_body = result.draft_body.strip()
             if draft_subject and draft_body:
-                # Ensure the sign-off always includes the sender line below the closing phrase
                 lines = [ln.strip() for ln in draft_body.splitlines() if ln.strip()]
                 if lines and lines[-1].rstrip(",!").lower() in {
                     "best", "best regards", "warm regards", "kind regards",
