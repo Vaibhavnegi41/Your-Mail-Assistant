@@ -35,13 +35,9 @@ async function getAuthToken(interactive = false) {
 }
 
 /**
- * Fetch the signed-in user's profile from Google using the access token.
- * Returns { email, name, userId (sub) } or null on failure.
- *
  * @param {string} token - Google OAuth2 access_token
  */
 async function fetchUserInfo(token) {
-  // 1. Try Google UserInfo endpoint (returns picture, full name, email)
   try {
     const resp = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
       headers: { Authorization: `Bearer ${token}` },
@@ -58,7 +54,6 @@ async function fetchUserInfo(token) {
     }
   } catch { /* fallback to tokeninfo */ }
 
-  // 2. Fallback to tokeninfo endpoint
   try {
     const resp = await fetch(
       `https://oauth2.googleapis.com/tokeninfo?access_token=${token}`,
@@ -77,44 +72,31 @@ async function fetchUserInfo(token) {
   }
 }
 
-/**
- * Remove the cached token from Chrome's identity cache and from session storage.
- * Call this on sign-out or when the backend returns 401.
- *
- * @param {string} token - The token to invalidate
- */
+
 async function revokeToken(token) {
   if (!token) return;
 
-  // Remove from Chrome's internal token cache
   await new Promise((resolve) => {
     chrome.identity.removeCachedAuthToken({ token }, resolve);
   });
 
-  // Optionally revoke on Google's servers (best practice)
   try {
     await fetch(`https://oauth2.googleapis.com/revoke?token=${token}`, {
       method: 'POST',
     });
   } catch { /* network error on revoke is acceptable */ }
-
-  // Clear from session storage
+  
   await chrome.storage.session.remove(['auth_token', 'user_info']);
   console.log('[Auth] Token revoked and session cleared.');
 }
 
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
-  // All handlers are async — return true to keep the message channel open
+
   (async () => {
     try {
       switch (message.type) {
-
-      // ── GET_AUTH_TOKEN ──────────────────────────────────────────────────
-      // Called by sidepanel when it needs a fresh token (on load or after 401)
       case 'GET_AUTH_TOKEN': {
-        const interactive = message.interactive !== false; // default: true
-
-        // Guard: catch placeholder client_id before attempting auth
+        const interactive = message.interactive !== false; 
         const manifest = chrome.runtime.getManifest();
         const clientId = manifest.oauth2?.client_id || '';
         if (!clientId || clientId.includes('YOUR_GOOGLE_CLIENT_ID')) {
@@ -136,8 +118,6 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
         }
 
         const userInfo = await fetchUserInfo(token);
-
-        // Cache in session storage (cleared when browser closes)
         await chrome.storage.session.set({
           auth_token: token,
           user_info: userInfo,
@@ -148,8 +128,6 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
         break;
       }
 
-      // ── GET_USER_INFO ───────────────────────────────────────────────────
-      // Returns cached session info without triggering a new auth flow
       case 'GET_USER_INFO': {
         const session = await chrome.storage.session.get(['auth_token', 'user_info']);
         if (session.auth_token && session.user_info) {
@@ -160,7 +138,6 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
         break;
       }
 
-      // ── SIGN_OUT ────────────────────────────────────────────────────────
       case 'SIGN_OUT': {
         const session = await chrome.storage.session.get(['auth_token']);
         await revokeToken(session.auth_token);
@@ -168,12 +145,9 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
         break;
       }
 
-      // ── REFRESH_TOKEN ───────────────────────────────────────────────────
-      // Force a silent token refresh (non-interactive). Used when backend returns 401.
       case 'REFRESH_TOKEN': {
         const oldSession = await chrome.storage.session.get(['auth_token']);
         if (oldSession.auth_token) {
-          // Remove stale token from Chrome's cache to force a fresh one
           await new Promise((resolve) => {
             chrome.identity.removeCachedAuthToken({ token: oldSession.auth_token }, resolve);
           });
@@ -185,7 +159,6 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
           await chrome.storage.session.set({ auth_token: freshToken, user_info: userInfo });
           sendResponse({ success: true, token: freshToken, userInfo });
         } else {
-          // Silent refresh failed — user must sign in interactively
           await chrome.storage.session.remove(['auth_token', 'user_info']);
           sendResponse({ success: false, error: 'Token refresh failed. Please sign in again.' });
         }
@@ -201,5 +174,5 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   }
   })();
 
-  return true; // keep channel open for async sendResponse
+  return true;
 });
