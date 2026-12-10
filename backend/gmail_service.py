@@ -1,14 +1,3 @@
-"""
-Gmail Service — sends approved email drafts via Gmail REST API.
-
-In development:  returns a mock message ID (no real send).
-In production:   uses the user's Google OAuth access_token (from chrome.identity.getAuthToken)
-                 to call the Gmail REST API directly — no service account needed.
-
-Gmail API docs:
-  https://developers.google.com/gmail/api/reference/rest/v1/users.messages/send
-"""
-
 import os
 import base64
 import mimetypes
@@ -22,8 +11,6 @@ class EmailAttachmentPayload(TypedDict, total=False):
     content: bytes
     content_type: str
 
-
-# Gmail API enforces a 25 MB cap on encoded MIME messages
 MAX_GMAIL_MIME_BYTES = 25 * 1024 * 1024
 
 _SENT_MESSAGES: dict[str, str] = {}
