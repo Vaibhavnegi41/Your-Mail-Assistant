@@ -16,9 +16,6 @@ import {
 } from 'lucide-react';
 import { EmailRecord, ReviewDraft, EmailAttachmentMeta, formatFileSize } from '@/lib/types';
 
-/* --------------------------------------------------------------------
-   1. Approve & Send Confirmation Modal
-   -------------------------------------------------------------------- */
 interface ApproveModalProps {
   isOpen: boolean;
   draft: ReviewDraft | null;
@@ -177,10 +174,6 @@ export const ApproveModal: React.FC<ApproveModalProps> = ({
   );
 };
 
-
-/* --------------------------------------------------------------------
-   2. Email Dispatched Success Modal (with 2s bottom-to-top gift sparkles)
-   -------------------------------------------------------------------- */
 interface SparkleParticle {
   id: number;
   left: string;
@@ -388,10 +381,6 @@ export const DispatchedModal: React.FC<DispatchedModalProps> = ({
   );
 };
 
-
-/* --------------------------------------------------------------------
-   3. Reject Confirmation Modal
-   -------------------------------------------------------------------- */
 interface RejectModalProps {
   isOpen: boolean;
   recipient: string;
@@ -464,10 +453,6 @@ export const RejectModal: React.FC<RejectModalProps> = ({
   );
 };
 
-
-/* --------------------------------------------------------------------
-   4. Rejection Result Notification Modal
-   -------------------------------------------------------------------- */
 interface RejectedResultModalProps {
   isOpen: boolean;
   onClose: () => void;
@@ -516,10 +501,6 @@ export const RejectedResultModal: React.FC<RejectedResultModalProps> = ({
   );
 };
 
-
-/* --------------------------------------------------------------------
-   5. Error Modal
-   -------------------------------------------------------------------- */
 interface ErrorModalProps {
   isOpen: boolean;
   message: string;
@@ -564,10 +545,6 @@ export const ErrorModal: React.FC<ErrorModalProps> = ({
   );
 };
 
-
-/* --------------------------------------------------------------------
-   6. Inspect Historical Record Modal
-   -------------------------------------------------------------------- */
 interface InspectRecordModalProps {
   isOpen: boolean;
   record: EmailRecord | null;
