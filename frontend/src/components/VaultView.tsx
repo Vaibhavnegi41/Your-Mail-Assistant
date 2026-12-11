@@ -4,9 +4,6 @@ import React, { useState, useEffect } from 'react';
 import { FolderLock, FileText, CheckCircle2, ArrowUpRight, Database, Layers, Trash2, AlertCircle, AlertTriangle, X, Eye, ArrowRight } from 'lucide-react';
 import { getUserDocuments, deleteDocumentFromVault } from '@/lib/api';
 
-/* -----------------------------------------------------------------------
-   Delete Confirmation Modal (inline, matches app modal theme)
-   ----------------------------------------------------------------------- */
 interface DeleteConfirmModalProps {
   isOpen: boolean;
   docName: string;
@@ -129,9 +126,6 @@ const DeleteConfirmModal: React.FC<DeleteConfirmModalProps> = ({
   );
 };
 
-/* -----------------------------------------------------------------------
-   See Context Modal
-   ----------------------------------------------------------------------- */
 interface SeeContextModalProps {
   isOpen: boolean;
   doc: { name: string; preview: string; extractedLength: number; chunks_indexed?: number } | null;
@@ -259,13 +253,9 @@ export const VaultView: React.FC<VaultViewProps> = ({ onUseInComposer }) => {
   const [items, setItems] = useState<VaultItem[]>([]);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [isLoadingInitial, setIsLoadingInitial] = useState(true);
-
-  // Delete modal state
   const [deleteModal, setDeleteModal] = useState<{ open: boolean; id: string; name: string }>({
     open: false, id: '', name: '',
   });
-
-  // See Context modal state
   const [contextModal, setContextModal] = useState<{ open: boolean; doc: VaultItem | null }>({
     open: false, doc: null,
   });
@@ -308,12 +298,11 @@ export const VaultView: React.FC<VaultViewProps> = ({ onUseInComposer }) => {
   }, []);
 
   const handleDeleteDocument = async (docId: string, docName: string) => {
-    // Open the themed modal instead of window.confirm
     setDeleteModal({ open: true, id: docId, name: docName });
   };
 
   const handleDeleteCancel = () => {
-    if (deletingId) return; // prevent cancel while in-flight
+    if (deletingId) return;
     setDeleteModal({ open: false, id: '', name: '' });
   };
 
