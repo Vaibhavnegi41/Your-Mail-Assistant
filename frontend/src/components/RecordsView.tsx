@@ -32,14 +32,10 @@ export const RecordsView: React.FC<RecordsViewProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedFilter, setSelectedFilter] = useState<'all' | 'sent' | 'pending_review' | 'rejected'>('all');
   const [copiedId, setCopiedId] = useState<string | null>(null);
-
-  // Statistics
   const totalCount = records.length;
   const sentCount = records.filter(r => r.status === 'sent' || r.status === 'approved').length;
   const pendingCount = records.filter(r => r.status === 'pending_review' || r.status === 'processing').length;
   const rejectedCount = records.filter(r => r.status === 'rejected').length;
-
-  // Filtered records
   const filteredRecords = records.filter((r) => {
     const matchesSearch =
       r.recipient.toLowerCase().includes(searchQuery.toLowerCase()) ||
