@@ -26,7 +26,6 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onSignInSuccess, session
   const [loadingMessage, setLoadingMessage] = useState('Connecting to Google...');
   const [error, setError] = useState<string | null>(null);
 
-  // Fallback to client ID configured in extension/env
   const googleClientId = (
     process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID ||
     '325231381568-gfroom11992oc6047bj3tt11msk3rhpq.apps.googleusercontent.com'
@@ -37,9 +36,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onSignInSuccess, session
     setIsLoading(true);
     setLoadingMessage('Opening Google Sign-In...');
 
-    // 1. Check if Google Identity Services script is loaded
     if (typeof window === 'undefined' || !window.google?.accounts?.oauth2) {
-      // Try to dynamically load script if not yet ready
       const existingScript = document.querySelector('script[src*="accounts.google.com/gsi/client"]');
       if (!existingScript) {
         const script = document.createElement('script');
@@ -61,7 +58,6 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onSignInSuccess, session
     }
 
     try {
-      // 2. Initialize Token Client for Google OAuth2
       const tokenClient = window.google.accounts.oauth2.initTokenClient({
         client_id: googleClientId,
         scope: 'openid email profile https://www.googleapis.com/auth/gmail.send',
@@ -88,8 +84,6 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onSignInSuccess, session
           }
 
           setLoadingMessage('Retrieving profile...');
-
-          // 3. Fetch user info using the access token
           try {
             const profileRes = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
               headers: { Authorization: `Bearer ${accessToken}` },
@@ -105,7 +99,6 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onSignInSuccess, session
               };
               onSignInSuccess({ token: accessToken, userInfo });
             } else {
-              // Token is valid but userinfo endpoint had an issue; fallback to basic user
               onSignInSuccess({
                 token: accessToken,
                 userInfo: {
@@ -140,8 +133,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onSignInSuccess, session
           );
         },
       });
-
-      // 4. Request the access token (opens popup)
+      
       tokenClient.requestAccessToken();
     } catch (e: any) {
       console.error('[WebAuth] Exception during sign in:', e);
@@ -150,7 +142,6 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onSignInSuccess, session
     }
   };
 
-  // Demo / Dev mode login bypass
   const handleDevSignIn = () => {
     onSignInSuccess({
       token: 'dev-mock-google-token',
