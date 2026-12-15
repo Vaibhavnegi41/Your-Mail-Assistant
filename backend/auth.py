@@ -1,17 +1,3 @@
-"""
-Authentication module — Google OAuth via chrome.identity.getAuthToken()
-
-Flow:
-  1. Chrome Extension calls chrome.identity.getAuthToken({ interactive: true })
-  2. Chrome returns a Google OAuth2 access_token
-  3. Extension attaches it as:  Authorization: Bearer <access_token>
-  4. Every FastAPI endpoint calls get_current_user_id() which:
-       - In development: returns "dev-user-001" (no token required)
-       - In production:  calls verify_google_token() which hits Google's
-         tokeninfo endpoint, extracts the user's Google ID (sub), and
-         caches it to avoid re-verifying the same token on every request.
-"""
-
 import os
 import time
 import httpx
