@@ -1,15 +1,3 @@
-/**
- * sidepanel.js — Side Panel UI Controller
- *
- * Auth flow:
- *  1. On load: silently check for a cached session (GET_USER_INFO)
- *  2. If session found → show app iframe (100% full screen) and inject token + userInfo via postMessage
- *  3. If no session → show minimal Google sign-in screen
- *  4. User clicks "Continue with Google" → send GET_AUTH_TOKEN to service worker
- *  5. On success: store token, display full-screen iframe, inject token + userInfo
- *  6. Listens for SIGN_OUT event from Next.js frontend to cleanly log out
- */
-
 const APP_URL = 'https://your-mail-assistant.vercel.app';
 const APP_URLS = [
   'https://your-mail-assistant.vercel.app',
@@ -25,13 +13,8 @@ const appFrame         = document.getElementById('app-frame');
 const signInBtn        = document.getElementById('sign-in-btn');
 const authError        = document.getElementById('auth-error');
 
-// Cached in memory for quick injection
 let currentToken = null;
 let currentUserInfo = null;
-
-// ─────────────────────────────────────────────────────────────
-// Helpers
-// ─────────────────────────────────────────────────────────────
 
 function showLoading(text = 'Loading...') {
   loadingScreen.style.display = 'flex';
@@ -57,13 +40,11 @@ function showAuthScreen(errorMsg = '') {
 function showApp() {
   loadingScreen.style.display = 'none';
   authScreen.style.display    = 'none';
-  // Iframe fills 100% of the sidepanel cleanly
   appFrame.style.display      = 'block';
   appFrame.style.marginTop    = '0';
   appFrame.style.height       = '100%';
 }
 
-/** Load the app iframe directly with the target URL */
 function loadApp() {
   const targetUrl = APP_URL.replace(/\/+$/, '');
   if (!appFrame.src || appFrame.src === 'about:blank' || !appFrame.src.startsWith(targetUrl)) {
@@ -72,9 +53,6 @@ function loadApp() {
   return targetUrl;
 }
 
-/**
- * Inject the Google access_token and userInfo into the Next.js app via postMessage.
- */
 function injectTokenIntoFrame(token, userInfo) {
   if (!appFrame.contentWindow || !token) return;
   appFrame.contentWindow.postMessage(
@@ -82,11 +60,6 @@ function injectTokenIntoFrame(token, userInfo) {
     '*'
   );
 }
-
-// ─────────────────────────────────────────────────────────────
-// Auth flow
-// ─────────────────────────────────────────────────────────────
-
 async function tryRestoreSession() {
   showLoading('Restoring session...');
   try {
@@ -165,7 +138,6 @@ async function handleSignIn() {
 
   loadApp();
   appFrame.onload = () => injectTokenIntoFrame(currentToken, currentUserInfo);
-  // Also send immediately in case iframe was already loaded
   injectTokenIntoFrame(currentToken, currentUserInfo);
 }
 
@@ -180,9 +152,6 @@ async function handleSignOut() {
   showAuthScreen();
 }
 
-// ─────────────────────────────────────────────────────────────
-// Inter-window messaging (Next.js iframe ↔ Extension Sidepanel)
-// ─────────────────────────────────────────────────────────────
 window.addEventListener('message', async (event) => {
   const isOurApp = APP_URLS.some(u => {
     const clean = u.replace(/\/+$/, '');
@@ -190,7 +159,6 @@ window.addEventListener('message', async (event) => {
   });
   if (!isOurApp && !event.origin.startsWith('http://localhost') && !event.origin.endsWith('.vercel.app')) return;
 
-  // Frontend signals it is ready to receive auth token & profile
   if (event.data?.type === 'FRONTEND_READY') {
     if (currentToken && currentUserInfo) {
       injectTokenIntoFrame(currentToken, currentUserInfo);
@@ -204,14 +172,11 @@ window.addEventListener('message', async (event) => {
     }
     return;
   }
-
-  // Frontend requests Sign-Out (e.g. from the profile dropdown)
   if (event.data?.type === 'SIGN_OUT') {
     await handleSignOut();
     return;
   }
 
-  // Token refresh requested by frontend on 401
   if (event.data?.type === 'REQUEST_AUTH_TOKEN_REFRESH') {
     const response = await new Promise((resolve) =>
       chrome.runtime.sendMessage({ type: 'REFRESH_TOKEN' }, resolve)
@@ -227,12 +192,5 @@ window.addEventListener('message', async (event) => {
   }
 });
 
-// ─────────────────────────────────────────────────────────────
-// Event listeners
-// ─────────────────────────────────────────────────────────────
 signInBtn.addEventListener('click', handleSignIn);
-
-// ─────────────────────────────────────────────────────────────
-// Bootstrap
-// ─────────────────────────────────────────────────────────────
 tryRestoreSession();
