@@ -7,19 +7,6 @@ chrome.action.onClicked.addListener(async (tab) => {
   }
 });
 
-
-/**
- * Get a valid Google OAuth2 access token using Chrome's identity API.
- *
- * - interactive: true  → shows the Google sign-in popup if the user is not logged in
- * - interactive: false → returns the cached token silently, or null if not signed in
- *
- * The token is scoped to: openid, email, profile, gmail.send
- * (defined in manifest.json under oauth2.scopes)
- *
- * @param {boolean} interactive - Whether to show the login UI
- * @returns {Promise<string|null>} access_token or null
- */
 async function getAuthToken(interactive = false) {
   return new Promise((resolve) => {
     chrome.identity.getAuthToken({ interactive }, (token) => {
@@ -34,9 +21,6 @@ async function getAuthToken(interactive = false) {
   });
 }
 
-/**
- * @param {string} token - Google OAuth2 access_token
- */
 async function fetchUserInfo(token) {
   try {
     const resp = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
