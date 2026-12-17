@@ -6,7 +6,6 @@ from pathlib import Path
 from contextlib import asynccontextmanager
 from typing import Optional
 
-# Ensure both backend/ and project root are in sys.path for direct python main.py or uvicorn
 current_dir = Path(__file__).resolve().parent
 project_root = current_dir.parent
 for p in (str(current_dir), str(project_root)):
@@ -72,7 +71,6 @@ except ImportError:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # Initialize LangGraph PostgresSaver checkpointer
     try:
         checkpointer = init_checkpointer()
         app.state.graph = build_email_graph(checkpointer=checkpointer)
@@ -173,7 +171,6 @@ def _run_generate_graph(graph, initial_state: dict, config: dict) -> dict:
 
     if result and isinstance(result, dict) and result.get("draft_subject"):
         return result
-    # Fallback: read from checkpointer if invoke returned an unexpected value
     state = graph.get_state(config)
     return state.values if state else {}
 
@@ -212,7 +209,6 @@ async def generate_email(
             "uploaded_at": datetime.now(timezone.utc).strftime("%b %d, %H:%M")
         })
 
-        # Offload remote Pinecone indexing so draft generation does not block on upsert
         background_tasks.add_task(
             index_document_chunks,
             user_id=user_id,
@@ -243,7 +239,6 @@ async def generate_email(
     draft_body = values.get("draft_body", "")
     version = values.get("version", 1)
 
-    # Record into history store
     new_record = {
         "workflow_id": workflow_id,
         "recipient": recipient,
@@ -362,15 +357,12 @@ async def approve_email(
     user_id: str = Depends(get_current_user_id),
 ):
     """Validate draft approval and dispatch email (with optional device attachments) via Gmail."""
-    # Extract raw access_token so gmail_service can call Gmail API on behalf of the user
     access_token = get_token_from_request(credentials)
     subject, body, payload_recipient, attachments = await _parse_approval_payload(request)
 
     config = {"configurable": {"thread_id": workflow_id}}
     graph = app.state.graph
     state = graph.get_state(config)
-
-    # Resolve recipient cleanly across payload, graph state, memory cache, and database
     resolved_recipient = payload_recipient
     if not resolved_recipient and state is not None and state.values:
         resolved_recipient = state.values.get("recipient")
@@ -432,7 +424,6 @@ async def approve_email(
             pop_dispatch_context(workflow_id)
 
     if not is_live_interrupted:
-        # Dispatch via Gmail API — passes access_token & optional attachments
         try:
             msg_id = await run_in_threadpool(
                 gmail_send_approved_email,
@@ -460,7 +451,6 @@ async def approve_email(
         for att in attachments
     ]
 
-    # Update in-memory record
     found = False
     for rec in EMAIL_RECORDS:
         if rec.get("workflow_id") == workflow_id:
@@ -489,7 +479,6 @@ async def approve_email(
             "created_at": datetime.utcnow().isoformat()
         })
 
-    # Update persistent database if available
     try:
         from database import SessionLocal, EmailRecordModel as _ERM
         with SessionLocal() as db_session:
@@ -530,14 +519,11 @@ def reject_email(
             )
         except Exception as e:
             print(f"[Reject] Graph resume failed ({e})")
-
-    # Update in-memory record
     for rec in EMAIL_RECORDS:
         if rec.get("workflow_id") == workflow_id:
             rec["status"] = "rejected"
             break
 
-    # Update persistent database if available
     try:
         from database import SessionLocal, EmailRecordModel as _ERM
         with SessionLocal() as db_session:
