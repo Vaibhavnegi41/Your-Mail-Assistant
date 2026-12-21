@@ -2,7 +2,7 @@ import io
 from fastapi import UploadFile, HTTPException
 
 
-MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024  # 10 MB limit
+MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024  
 
 
 async def extract_text_from_file(file: UploadFile) -> str:
