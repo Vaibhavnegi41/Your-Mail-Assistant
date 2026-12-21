@@ -295,7 +295,7 @@ def get_email_review(
     )
 
 
-MAX_RAW_ATTACHMENT_BYTES = 18 * 1024 * 1024  # ~24 MB after base64 MIME encoding (< 25 MB Gmail limit)
+MAX_RAW_ATTACHMENT_BYTES = 18 * 1024 * 1024  
 
 
 async def _parse_approval_payload(request: Request) -> tuple[str, str, Optional[str], list[dict]]:
