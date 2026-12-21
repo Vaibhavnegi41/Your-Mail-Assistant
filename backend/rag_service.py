@@ -201,7 +201,6 @@ def rank_chunks_locally(chunks: List[str], query: str, filename: str = "Attached
         return [{"text": c, "filename": filename, "score": 1.0, "chunk_index": i} for i, c in enumerate(chunks[:top_k])]
 
     q_words = set(query.lower().split())
-    # Remove common stop words for sharper relevance
     stop_words = {"the", "a", "an", "is", "and", "or", "to", "in", "of", "for", "with", "on", "at", "by", "this", "that"}
     filtered_q = q_words - stop_words
     match_targets = filtered_q if filtered_q else q_words
@@ -424,8 +423,6 @@ def delete_document_chunks(user_id: str, doc_id: str) -> bool:
     api_key = os.getenv("PINECONE_API_KEY", "").strip()
     host = get_index_host()
     session = get_http_session()
-
-    # 1. Documents API delete
     if api_key and host:
         try:
             headers = {
@@ -441,7 +438,6 @@ def delete_document_chunks(user_id: str, doc_id: str) -> bool:
         except Exception as e:
             print(f"[Pinecone Documents API] Delete notice: {e}")
 
-    # 2. Vector API fallback
     try:
         index = get_or_create_index()
         if index is not None and api_key:
@@ -450,7 +446,6 @@ def delete_document_chunks(user_id: str, doc_id: str) -> bool:
     except Exception as e:
         print(f"[Pinecone Vector API] Delete notice: {e}")
 
-    # 3. In-memory cleanup
     if namespace in _in_memory_vector_store:
         _in_memory_vector_store[namespace] = [
             r for r in _in_memory_vector_store[namespace]
