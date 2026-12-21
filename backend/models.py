@@ -46,11 +46,11 @@ class EmailDraft(Base):
 
     id = Column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
     user_id = Column(String(36), ForeignKey("users.id"), nullable=False)
-    thread_id = Column(String(100), unique=True, index=True, nullable=False)  # LangGraph thread ID
+    thread_id = Column(String(100), unique=True, index=True, nullable=False)
     recipient = Column(String(255), nullable=False)
     subject = Column(String(500), nullable=False)
     body = Column(Text, nullable=True)
-    status = Column(String(50), default="processing")  # processing, pending_review, approved, rejected, sending, sent, failed
+    status = Column(String(50), default="processing")  
     version = Column(Integer, default=1)
     created_at = Column(DateTime, default=datetime.utcnow)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
@@ -67,7 +67,7 @@ class EmailApproval(Base):
     draft_id = Column(String(36), ForeignKey("email_drafts.id"), nullable=False)
     user_id = Column(String(36), ForeignKey("users.id"), nullable=False)
     version = Column(Integer, nullable=False)
-    decision = Column(String(50), nullable=False)  # approved, rejected
+    decision = Column(String(50), nullable=False)  
     approved_subject = Column(String(500), nullable=True)
     approved_body = Column(Text, nullable=True)
     approved_at = Column(DateTime, default=datetime.utcnow)
@@ -82,7 +82,7 @@ class EmailSend(Base):
     draft_id = Column(String(36), ForeignKey("email_drafts.id"), unique=True, nullable=False)
     idempotency_key = Column(String(100), unique=True, index=True, nullable=False)
     provider_message_id = Column(String(255), nullable=True)
-    status = Column(String(50), default="sending")  # sending, sent, failed
+    status = Column(String(50), default="sending")  
     sent_at = Column(DateTime, nullable=True)
 
     draft = relationship("EmailDraft", back_populates="send_record")
