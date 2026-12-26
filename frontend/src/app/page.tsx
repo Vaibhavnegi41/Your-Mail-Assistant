@@ -64,17 +64,12 @@ const GENERATING_STEPS = [
 ];
 
 export default function Home() {
-  // Navigation & View
   const [activeTab, setActiveTab] = useState<NavTab>('composer');
   const [composerSubTab, setComposerSubTab] = useState<'form' | 'draft'>('form');
-
-  // Workflow & Draft State
   const [status, setStatus] = useState<WorkflowStatus>('idle');
   const [workflowId, setWorkflowId] = useState<string | null>(null);
   const [draft, setDraft] = useState<ReviewDraft | null>(null);
   const [isLoading, setIsLoading] = useState(false);
-
-  // Form Inputs
   const [recipient, setRecipient] = useState('');
   const [senderName, setSenderName] = useState('');
   const [subject, setSubject] = useState('');
@@ -86,11 +81,7 @@ export default function Home() {
   const attachmentInputRef = useRef<HTMLInputElement | null>(null);
   const [isDragOverAttachments, setIsDragOverAttachments] = useState(false);
   const lastGeneratedSubjectRef = React.useRef<string>('');
-
-  // Records & History
   const [records, setRecords] = useState<EmailRecord[]>([]);
-
-  // Modals
   const [isApproveModalOpen, setIsApproveModalOpen] = useState(false);
   const [isDispatchedModalOpen, setIsDispatchedModalOpen] = useState(false);
   const [isRejectModalOpen, setIsRejectModalOpen] = useState(false);
@@ -105,10 +96,7 @@ export default function Home() {
     attachments?: EmailAttachmentMeta[];
   }>({ recipient: '', subject: '' });
 
-  // Clipboard
   const [copiedCanvas, setCopiedCanvas] = useState(false);
-
-  // User Profile & Popover State
   const [userProfile, setUserProfile] = useState<{
     email: string;
     name: string;
@@ -119,8 +107,6 @@ export default function Home() {
   const [isSessionChecked, setIsSessionChecked] = useState(false);
   const [authNotice, setAuthNotice] = useState<string | null>(null);
   const profileContainerRef = useRef<HTMLDivElement>(null);
-
-  // Live Generating Status Messages
   const [generatingStepIndex, setGeneratingStepIndex] = useState(0);
 
   useEffect(() => {
@@ -133,8 +119,6 @@ export default function Home() {
     }, 1400);
     return () => clearInterval(interval);
   }, [isLoading]);
-
-  // Load records on mount & detect iframe
   useEffect(() => {
     const insideIframe = typeof window !== 'undefined' && window.self !== window.top;
     setIsIframe(insideIframe);
@@ -144,8 +128,6 @@ export default function Home() {
         const backendRecords = await getEmailRecords();
         const savedLocal = localStorage.getItem('email_records_cache');
         const localRecords: EmailRecord[] = savedLocal ? JSON.parse(savedLocal) : [];
-
-        // Merge records with uniqueness on workflow_id
         const map = new Map<string, EmailRecord>();
         [...backendRecords, ...localRecords].forEach(r => {
           if (r.workflow_id && !map.has(r.workflow_id)) {
@@ -168,8 +150,6 @@ export default function Home() {
       if (savedSender !== null) setSenderName(savedSender);
     } catch { }
   }, []);
-
-  // Listen for extension auth profile, restore/validate web session & handle outside click / Escape
   useEffect(() => {
     const insideIframe = typeof window !== 'undefined' && window.self !== window.top;
     setIsIframe(insideIframe);
@@ -232,7 +212,6 @@ export default function Home() {
     };
   }, []);
 
-  // Track standalone website close/removal & enforce 24-hour post-close session expiry
   useEffect(() => {
     if (isIframe || !userProfile) return;
 
@@ -277,8 +256,6 @@ export default function Home() {
     window.addEventListener('pageshow', handleVisibilityOrResume);
     window.addEventListener('storage', handleStorageSync);
     document.addEventListener('visibilitychange', handleVisibilityOrResume);
-
-    // Heartbeat keeps active open tabs alive and detects >24h sleep/hibernation immediately
     const heartbeatTimer = window.setInterval(() => {
       if (!expireSessionIfNeeded() && document.visibilityState === 'visible') {
         markSessionActive();
@@ -322,8 +299,6 @@ export default function Home() {
     }
     return 'VN';
   };
-
-  // Save records to cache
   const saveRecordsToCache = (updated: EmailRecord[]) => {
     setRecords(updated);
     try {
@@ -333,9 +308,6 @@ export default function Home() {
     }
   };
 
-  // ------------------------------------------------------------------
-  // Email Attachment Helpers (Device files sent after approval)
-  // ------------------------------------------------------------------
   const isSameFile = (a: File, b: File) =>
     a.name === b.name && a.size === b.size && a.lastModified === b.lastModified;
 
@@ -378,9 +350,6 @@ export default function Home() {
     }
   };
 
-  // ------------------------------------------------------------------
-  // Reset Composer & Draft State (Returns system to initial empty state)
-  // ------------------------------------------------------------------
   const resetComposerState = () => {
     setRecipient('');
     setSenderName('');
@@ -405,9 +374,7 @@ export default function Home() {
     lastGeneratedSubjectRef.current = '';
   };
 
-  // ------------------------------------------------------------------
-  // Generation Handler
-  // ------------------------------------------------------------------
+
   const handleGenerate = async (e?: React.FormEvent, overrideSubject?: string) => {
     if (e) e.preventDefault();
     const activeSubject = (overrideSubject ?? subject).trim();
