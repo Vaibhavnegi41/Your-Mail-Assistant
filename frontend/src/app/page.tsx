@@ -401,16 +401,13 @@ export default function Home() {
 
       const res = await generateEmail(data);
       setWorkflowId(res.workflow_id);
-
-      // /emails/generate always returns draft_subject, draft_body, recipient, version
-      // directly — no extra GET /review round-trip needed (saves ~100-200ms per generation).
+      
       const reviewData: ReviewDraft = res;
       lastGeneratedSubjectRef.current = reviewData.draft_subject;
       setDraft(reviewData);
       setStatus('pending_review');
       setComposerSubTab('draft');
 
-      // Add to records list
       const newRec: EmailRecord = {
         workflow_id: res.workflow_id,
         recipient: reviewData.recipient,
@@ -433,9 +430,6 @@ export default function Home() {
     }
   };
 
-  // ------------------------------------------------------------------
-  // Approval & Sending Modal Trigger
-  // ------------------------------------------------------------------
   const handleOpenApproveModal = () => {
     if (!draft || !workflowId) return;
     setIsApproveModalOpen(true);
@@ -468,7 +462,6 @@ export default function Home() {
 
       setIsApproveModalOpen(false);
 
-      // Update records
       const exists = records.some(r => r.workflow_id === currentWorkflowId);
       const updated = exists
         ? records.map(r =>
@@ -506,8 +499,6 @@ export default function Home() {
         gmailMessageId: res.gmail_message_id,
         attachments: dispatchedAttachments,
       });
-
-      // Clear both the form details and draft generated mail back to initial empty state
       resetComposerState();
 
       setIsDispatchedModalOpen(true);
@@ -520,9 +511,6 @@ export default function Home() {
     }
   };
 
-  // ------------------------------------------------------------------
-  // Rejection Modal Trigger
-  // ------------------------------------------------------------------
   const handleOpenRejectModal = () => {
     if (!draft || !workflowId) return;
     setIsRejectModalOpen(true);
@@ -537,7 +525,6 @@ export default function Home() {
       const currentWorkflowId = workflowId;
       setIsRejectModalOpen(false);
 
-      // Update records
       const exists = records.some(r => r.workflow_id === currentWorkflowId);
       const updated = exists
         ? records.map(r =>
@@ -559,8 +546,6 @@ export default function Home() {
           ...records
         ];
       saveRecordsToCache(updated);
-
-      // Clear both the form details and draft generated mail back to initial empty state
       resetComposerState();
 
       setIsRejectedResultModalOpen(true);
@@ -573,9 +558,6 @@ export default function Home() {
     }
   };
 
-  // ------------------------------------------------------------------
-  // Regenerate Variation
-  // ------------------------------------------------------------------
   const handleRegenerate = async () => {
     const editedRightSubject =
       draft?.draft_subject && draft.draft_subject.trim() !== lastGeneratedSubjectRef.current
@@ -583,10 +565,6 @@ export default function Home() {
         : undefined;
     await handleGenerate(undefined, editedRightSubject);
   };
-
-  // ------------------------------------------------------------------
-  // Copy to clipboard from canvas
-  // ------------------------------------------------------------------
   const handleCopyCanvasBody = () => {
     if (draft?.draft_body) {
       navigator.clipboard.writeText(draft.draft_body);
@@ -595,9 +573,6 @@ export default function Home() {
     }
   };
 
-  // ------------------------------------------------------------------
-  // Load record into composer
-  // ------------------------------------------------------------------
   const handleLoadRecordInComposer = (rec: EmailRecord) => {
     if (workflowId !== rec.workflow_id) {
       setAttachments([]);
@@ -621,9 +596,6 @@ export default function Home() {
     setComposerSubTab('draft');
   };
 
-  // ------------------------------------------------------------------
-  // Direct Actions from Inspect Modal
-  // ------------------------------------------------------------------
   const handleApproveRecordFromInspect = (rec: EmailRecord) => {
     if (workflowId !== rec.workflow_id) {
       setAttachments([]);
@@ -657,16 +629,10 @@ export default function Home() {
     setIsRejectModalOpen(true);
   };
 
-  // Pending count for sidebar badge
   const pendingCount = records.filter(r => r.status === 'pending_review').length;
-
-  // ── Web Authentication Screen Gate ──────────────────────────────
-  // If standalone website (not in Chrome Extension iframe) and not signed in:
   if (!isIframe && isSessionChecked && !userProfile) {
     return <AuthScreen onSignInSuccess={handleWebSignInSuccess} sessionNotice={authNotice} />;
   }
-
-  // Brief loader while checking cached session for standalone website
   if (!isIframe && !isSessionChecked) {
     return (
       <div className="w-screen h-screen bg-[#04060c] flex items-center justify-center">
@@ -677,7 +643,6 @@ export default function Home() {
 
   return (
     <div className="app-shell">
-      {/* 1. VS Code-Style Left Navigation Sidebar */}
       <Sidebar
         activeTab={activeTab}
         onTabChange={setActiveTab}
@@ -688,9 +653,7 @@ export default function Home() {
         userInitials={getUserInitials()}
       />
 
-      {/* 2. Main Viewport */}
       <main className="main-viewport">
-        {/* Top Header Bar */}
         <header className="top-header-bar">
           <div className="top-header-left">
             <div
@@ -733,7 +696,6 @@ export default function Home() {
               )}
             </button>
 
-            {/* Profile Dropdown Popover */}
             {isProfileOpen && (
               <div className="absolute right-0 top-9 w-60 bg-[#0d1117] border border-white/10 rounded-xl shadow-2xl p-3 z-50 animate-in fade-in slide-in-from-top-1 duration-150">
                 <div className="flex items-start gap-2.5">
@@ -778,7 +740,6 @@ export default function Home() {
 
         {activeTab === 'composer' && (
           <div className="composer-container-wrapper">
-            {/* Responsive Sub-Tab Switcher for Chrome Sidepanel / Narrow Screens */}
             <div className="composer-view-toggle">
               <button
                 type="button"
@@ -800,7 +761,7 @@ export default function Home() {
             </div>
 
             <div className={`composer-split-container show-${composerSubTab}`}>
-              {/* Left Half: Form Studio */}
+
               <div className={`composer-left-pane ${composerSubTab === 'form' ? 'tab-active' : 'tab-hidden'}`}>
                 {draft && (
                   <div
@@ -1012,13 +973,11 @@ export default function Home() {
                 </form>
               </div>
 
-              {/* Right Half: Expansive Email Reading & Review Canvas */}
               <div
                 className={`composer-right-pane ${composerSubTab === 'draft' ? 'tab-active' : 'tab-hidden'
                   } ${isLoading ? 'is-generating' : ''}`}
               >
                 {isLoading ? (
-                  /* Antigravity Agent Generating Stage with Clockwise Colored Moving Border */
                   <div className="antigravity-generating-card">
                     <img
                       src="/icons8-bot-48.png"
@@ -1035,7 +994,6 @@ export default function Home() {
                     </p>
                   </div>
                 ) : !draft ? (
-                  /* Empty State Guide */
                   <div className="canvas-empty-state">
                     <div className="empty-icon-wrap">
                       <img
@@ -1053,7 +1011,6 @@ export default function Home() {
                     </p>
                   </div>
                 ) : (
-                  /* Active Email Canvas */
                   <div className="canvas-active-wrapper">
                     {/* Meta Bar */}
                     <div className="canvas-meta-bar">
@@ -1085,9 +1042,7 @@ export default function Home() {
                       </div>
                     </div>
 
-                    {/* Body Container (Spacious, full-height readability) */}
                     <div className="canvas-body-container">
-                      {/* Editable Subject */}
                       <input
                         type="text"
                         value={draft.draft_subject}
@@ -1095,8 +1050,7 @@ export default function Home() {
                         placeholder="Email Subject Line..."
                         className="canvas-subject-field"
                       />
-
-                      {/* Full Body Textarea with High Readability */}
+                      
                       <textarea
                         value={draft.draft_body}
                         onChange={(e) => setDraft({ ...draft, draft_body: e.target.value })}
@@ -1104,8 +1058,7 @@ export default function Home() {
                         className="canvas-textarea-full"
                       />
                     </div>
-
-                    {/* Optional Email File Attachments Strip */}
+                    
                     <div
                       onDragOver={(e) => {
                         e.preventDefault();
