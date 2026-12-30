@@ -28,7 +28,6 @@ const DeleteConfirmModal: React.FC<DeleteConfirmModalProps> = ({
         onClick={(e) => e.stopPropagation()}
         style={{ maxWidth: 460 }}
       >
-        {/* Close button */}
         {!isDeleting && (
           <button
             type="button"
@@ -54,8 +53,6 @@ const DeleteConfirmModal: React.FC<DeleteConfirmModalProps> = ({
             <X size={15} />
           </button>
         )}
-
-        {/* Header */}
         <div className="modal-header">
           <div className="modal-icon-badge red">
             <AlertTriangle size={20} />
@@ -65,8 +62,6 @@ const DeleteConfirmModal: React.FC<DeleteConfirmModalProps> = ({
             <p>This action is permanent and cannot be undone.</p>
           </div>
         </div>
-
-        {/* Body */}
         <div className="modal-body">
           <div className="modal-info-row">
             <span className="modal-info-label">Document</span>
@@ -86,8 +81,6 @@ const DeleteConfirmModal: React.FC<DeleteConfirmModalProps> = ({
           </div>
         </div>
 
-
-        {/* Actions */}
         <div className="modal-actions">
           <button
             type="button"
@@ -143,7 +136,6 @@ const SeeContextModal: React.FC<SeeContextModalProps> = ({ isOpen, doc, onClose,
         onClick={(e) => e.stopPropagation()}
         style={{ maxWidth: 580, width: '92%' }}
       >
-        {/* Close */}
         <button
           type="button"
           onClick={onClose}
@@ -159,8 +151,6 @@ const SeeContextModal: React.FC<SeeContextModalProps> = ({ isOpen, doc, onClose,
         >
           <X size={15} />
         </button>
-
-        {/* Header */}
         <div className="modal-header">
           <div className="modal-icon-badge blue">
             <FileText size={20} />
@@ -169,8 +159,6 @@ const SeeContextModal: React.FC<SeeContextModalProps> = ({ isOpen, doc, onClose,
             <h3 style={{ wordBreak: 'break-word', paddingRight: 32 }}>{doc.name}</h3>
           </div>
         </div>
-
-        {/* Meta pills */}
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
           <span style={{
             display: 'inline-flex', alignItems: 'center', gap: 5,
@@ -192,8 +180,6 @@ const SeeContextModal: React.FC<SeeContextModalProps> = ({ isOpen, doc, onClose,
             </span>
           )}
         </div>
-
-        {/* Context body */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
           <span style={{
             fontSize: '0.72rem', fontWeight: 600, color: '#94a3b8',
@@ -213,8 +199,6 @@ const SeeContextModal: React.FC<SeeContextModalProps> = ({ isOpen, doc, onClose,
             {doc.preview}
           </div>
         </div>
-
-        {/* Full-width CTA */}
         <button
           type="button"
           onClick={() => { onLoadInComposer(); onClose(); }}
@@ -322,7 +306,6 @@ export const VaultView: React.FC<VaultViewProps> = ({ onUseInComposer }) => {
 
   return (
     <div className="records-container" style={{ overflowY: 'auto' }}>
-      {/* Delete Confirmation Modal */}
       <DeleteConfirmModal
         isOpen={deleteModal.open}
         docName={deleteModal.name}
@@ -330,8 +313,6 @@ export const VaultView: React.FC<VaultViewProps> = ({ onUseInComposer }) => {
         onCancel={handleDeleteCancel}
         onConfirm={handleDeleteConfirm}
       />
-
-      {/* See Context Modal */}
       <SeeContextModal
         isOpen={contextModal.open}
         doc={contextModal.doc}
@@ -342,10 +323,6 @@ export const VaultView: React.FC<VaultViewProps> = ({ onUseInComposer }) => {
           }
         }}
       />
-
-      
-
-      {/* Grid container */}
       {items.length === 0 && !isLoadingInitial ? (
         <div style={{
           display: 'flex',
@@ -370,9 +347,7 @@ export const VaultView: React.FC<VaultViewProps> = ({ onUseInComposer }) => {
         <div className="vault-grid">
           {items.map((doc) => (
             <div key={doc.id} className="vault-card">
-              {/* Card Header: Icon + single-line title */}
               <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0, width: '100%' }}>
-                {/* Icon */}
                 <div style={{
                   padding: '8px',
                   background: 'rgba(59, 130, 246, 0.12)',
@@ -385,8 +360,6 @@ export const VaultView: React.FC<VaultViewProps> = ({ onUseInComposer }) => {
                 }}>
                   <FileText size={18} />
                 </div>
-
-                {/* Title — single line, responsive font, ellipsis */}
                 <div
                   title={doc.name}
                   style={{
@@ -405,8 +378,6 @@ export const VaultView: React.FC<VaultViewProps> = ({ onUseInComposer }) => {
                   {doc.name}
                 </div>
               </div>
-
-              {/* Sub-row: Badges + size + timestamp */}
               <div style={{
                 display: 'flex',
                 alignItems: 'center',
@@ -439,8 +410,6 @@ export const VaultView: React.FC<VaultViewProps> = ({ onUseInComposer }) => {
                 <span style={{ fontSize: '0.69rem', color: '#475569' }}>•</span>
                 <span style={{ fontSize: '0.69rem', color: '#64748b', whiteSpace: 'nowrap' }}>{doc.uploadedAt}</span>
               </div>
-
-              {/* Footer: Actions only — no preview here */}
               <div style={{
                 display: 'flex',
                 justifyContent: 'space-between',
@@ -461,7 +430,6 @@ export const VaultView: React.FC<VaultViewProps> = ({ onUseInComposer }) => {
                 </span>
 
                 <div style={{ display: 'flex', alignItems: 'center', gap: 7, flexShrink: 0 }}>
-                  {/* Delete Button */}
                   <button
                     type="button"
                     onClick={() => handleDeleteDocument(doc.id, doc.name)}
@@ -481,8 +449,6 @@ export const VaultView: React.FC<VaultViewProps> = ({ onUseInComposer }) => {
                     <Trash2 size={13} />
                     {deletingId === doc.id ? 'Deleting...' : 'Delete'}
                   </button>
-
-                  {/* See Context Button */}
                   <button
                     type="button"
                     onClick={() => setContextModal({ open: true, doc })}
