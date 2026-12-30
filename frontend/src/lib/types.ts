@@ -43,7 +43,7 @@ export interface EmailAttachmentMeta {
   type?: string;
 }
 
-export const MAX_TOTAL_ATTACHMENT_BYTES = 18 * 1024 * 1024; // 18 MB raw (~24 MB MIME, safely below Gmail's 25 MB limit)
+export const MAX_TOTAL_ATTACHMENT_BYTES = 18 * 1024 * 1024; 
 
 export function formatFileSize(bytes: number): string {
   if (!bytes || bytes < 1024) return `${bytes || 0} B`;
