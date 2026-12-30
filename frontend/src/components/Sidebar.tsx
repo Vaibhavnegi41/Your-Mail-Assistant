@@ -38,7 +38,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
   return (
     <aside className="vscode-sidebar" aria-label="Main Navigation">
       <div className="sidebar-top">
-        {/* Brand Logo */}
         <div
           className="sidebar-logo"
           onClick={() => onTabChange('composer')}
@@ -53,7 +52,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
           />
         </div>
 
-        {/* Navigation Buttons (VS Code Activity Bar style) */}
         <nav className="sidebar-nav">
           <button
             type="button"
@@ -96,13 +94,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
       </div>
 
       <div className="sidebar-bottom">
-        {/* Liveness Indicator */}
         <div
           className="status-indicator-dot"
           title="System Operational"
         />
-
-        {/* User Avatar */}
         <button
           type="button"
           onClick={onProfileClick}
