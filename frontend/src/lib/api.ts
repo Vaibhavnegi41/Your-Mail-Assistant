@@ -1,16 +1,6 @@
 import { ReviewDraft, EmailStatusResponse, EmailAttachmentMeta } from './types';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://127.0.0.1:8000';
-
-// ---------------------------------------------------------------------------
-// Unified Auth Token Manager (Chrome Extension & Standalone Web)
-//
-// Supports:
-//   1. Standalone Web: Google Identity Services (GIS) access_token stored in localStorage
-//   2. Chrome Extension: Injected via postMessage ({ type: 'EXTENSION_AUTH_TOKEN', token: '...' })
-//
-// All fetch calls attach:
-//   Authorization: Bearer <token>
 // ---------------------------------------------------------------------------
 let _currentToken: string | null = null;
 
@@ -38,7 +28,6 @@ export function getAuthToken(): string | null {
 }
 
 if (typeof window !== 'undefined') {
-  // Listen for extension messages when embedded in Chrome Side Panel iframe
   window.addEventListener('message', (event) => {
     if (event.data?.type === 'EXTENSION_AUTH_TOKEN' && event.data.token) {
       setAuthToken(event.data.token);
@@ -60,10 +49,6 @@ function handleUnauthorized(response: Response): void {
     }
   }
 }
-
-// ---------------------------------------------------------------------------
-// API functions
-// ---------------------------------------------------------------------------
 
 export async function generateEmail(formData: FormData): Promise<ReviewDraft> {
   const response = await fetch(`${API_URL}/emails/generate`, {
