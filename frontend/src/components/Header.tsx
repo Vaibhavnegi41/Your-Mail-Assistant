@@ -16,7 +16,7 @@ export const Header: React.FC = () => {
           />
         </div>
         <div>
-          <h1 className="header-title text-white font-bold text-lg">AI Email Assistant</h1>
+          <h1 className="header-title text-white font-bold text-lg">Mail Assistant</h1>
           <p className="header-subtitle text-zinc-300 text-xs">AI-Powered Email Drafting & Review</p>
         </div>
       </div>
